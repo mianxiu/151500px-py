@@ -13,7 +13,7 @@ new_text_layer.textItem.contents = 'Hello, fucking World!'
 new_text_layer.textItem.position = [160, 167]
 new_text_layer.textItem.size = 40
 new_text_layer.textItem.color = text_color
-options = ps.JPEGSaveOptions(quality=5)
+options = ps.JPEGSaveOptions(quality=10)
 # # save to jpg
 jpg = 'd:/hello_world.jpg'
 doc.saveAs(jpg, options, asCopy=True)
