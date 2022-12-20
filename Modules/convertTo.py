@@ -20,6 +20,6 @@ with Session(file_path, action="open", auto_close=True) as ps:
         ps.echo(ps.active_document.name,"NO MAIN ERROR")
     else:
         layer_set = ps.active_document.layerSets.getByName("MAIN")
-        for layer in layer_set:
+        for layer in layer_set.layers:
             ps.echo(layer.name)
     
