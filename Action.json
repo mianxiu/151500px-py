@@ -1,0 +1,21 @@
+[
+{"_obj":"newDocument","documentID":59},
+{"ID":64,"_obj":"historyStateChanged","commandID":0,"documentID":59,"hasEnglish":true,"itemIndex":1,"name":"Open"},
+{"_obj":"homeScreenVisibilityChanged","visible":false},
+{"_obj":"MRUFileListChanged"},
+{"_obj":"open","documentID":59,"null":{"_kind":"local","_path":"H:\\Github\\PSB压缩测试文件\\a2.psb"}},
+{"_obj":"layersFiltered"},
+{"_obj":"select","_target":[{"_name":"MAIN","_ref":"layer"}],"layerID":[448],"makeVisible":false},
+{"_obj":"invokeCommand","commandID":2980},
+{"ID":68,"_obj":"historyStateChanged","commandID":2980,"documentID":59,"hasEnglish":true,"itemIndex":2,"name":"Convert to Smart Object"},
+{"_obj":"newPlacedLayer"},
+{"_obj":"hostFocusChanged","active":false},
+{"_obj":"hostFocusChanged","active":true},
+{"_obj":"hostFocusChanged","active":false},
+{"_obj":"hostFocusChanged","active":true},
+{"_obj":"hostFocusChanged","active":false},
+{"_obj":"hostFocusChanged","active":true},
+{"_obj":"hostFocusChanged","active":false},
+{"_obj":"hostFocusChanged","active":true},
+{"_obj":"invokeCommand","commandID":-723}
+]
