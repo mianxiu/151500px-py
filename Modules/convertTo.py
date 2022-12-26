@@ -14,6 +14,9 @@ from photoshop import Session
 
 file_path = r"H:\Github\PSB压缩测试文件\a3.psb"
 
+cropBaseSize = 1500
+paddingSize = 10
+
 def checkMAINlayerSet(file_path):
     return
 
@@ -55,13 +58,61 @@ with Session(file_path, action="open") as ps:
         actWidth = actLayer_bounds[2]-actLayer_bounds[0]
         actHeight = actLayer_bounds[3]-actLayer_bounds[1]
         
-        ps.echo("w:",actWidth,"h:",actHeight)
+        ps.echo(ps.active_document.activeLayer.name,"w:",actWidth,"h:",actHeight)
+        
+        
+        #
+        def cropToSquare(type):
+            
+            
+            if actWidth>actHeight:
+                
+                leftPadding = paddingSize
+                topPadding = ((actWidth+2*paddingSize) - actHeight)/2
+                ps.echo("horizontal leftPadding",leftPadding,"topPadding",topPadding)
+                
+            elif actWidth < actHeight:
+                
+                leftPadding = ((actHeight+2*paddingSize) - actWidth)/2
+                topPadding = paddingSize
+                ps.echo("vertical leftPadding",leftPadding,"topPadding",topPadding)
+            else :
+                # equal
+                leftPadding = paddingSize
+                topPadding = paddingSize
+                ps.echo("equal leftPadding",leftPadding,"topPadding",topPadding)
+        #ps.active_document.crop(bounds=[-10,170,340,1070])           
+            
+            if type=="a":
+                ps.echo(actLayer_bounds)
+                left = actLayer_bounds[0]-leftPadding
+                top = actLayer_bounds[1]-topPadding
+                right = actLayer_bounds[2]+leftPadding
+                bottom = actLayer_bounds[3]+topPadding
+                ps.active_document.crop(bounds=[left,top,right,bottom])
+            
+            
+
+            
+    
+        #
+        if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
+            ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
+            cropToSquare("a")
+        elif actWidth >= cropBaseSize or actWidth >= cropBaseSize:
+            ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)
+            
+        else:
+            ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
+            
+    
+
         
         #need use layer bounds
-        ps.active_document.crop(bounds=[-10,170,340,1070])
+      
         #canvas resolution
-        doc_height = ps.active_document.height
-        doc_width = ps.active_document.width
+        # doc_height = ps.active_document.height
+        # doc_width = ps.active_document.width
         
         
 
