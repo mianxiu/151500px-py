@@ -69,12 +69,14 @@ with Session(file_path, action="open") as ps:
                 
                 leftPadding = paddingSize
                 topPadding = ((actWidth+2*paddingSize) - actHeight)/2
+
                 ps.echo("horizontal leftPadding",leftPadding,"topPadding",topPadding)
                 
             elif actWidth < actHeight:
                 
                 leftPadding = ((actHeight+2*paddingSize) - actWidth)/2
                 topPadding = paddingSize
+
                 ps.echo("vertical leftPadding",leftPadding,"topPadding",topPadding)
             else :
                 # equal
@@ -84,14 +86,24 @@ with Session(file_path, action="open") as ps:
         #ps.active_document.crop(bounds=[-10,170,340,1070])           
             
             if type=="a":
-                ps.echo(actLayer_bounds)
+                ps.echo("cropType:b",actLayer_bounds)
                 left = actLayer_bounds[0]-leftPadding
                 top = actLayer_bounds[1]-topPadding
                 right = actLayer_bounds[2]+leftPadding
                 bottom = actLayer_bounds[3]+topPadding
                 ps.active_document.crop(bounds=[left,top,right,bottom])
             
-            
+            if type=="b":
+                ps.echo("cropType:b",actLayer_bounds)
+                # if object bound size limit cropsize                
+                leftMargin = (cropBaseSize-actWidth)/2
+                topMargin = (cropBaseSize-actHeight)/2
+                
+                left = actLayer_bounds[0]-leftMargin
+                top = actLayer_bounds[1]-topMargin
+                right = actLayer_bounds[2]+leftMargin
+                bottom = actLayer_bounds[3]+topMargin
+                ps.active_document.crop(bounds=[left,top,right,bottom])
 
             
     
@@ -99,14 +111,16 @@ with Session(file_path, action="open") as ps:
         if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
             cropToSquare("a")
-        elif actWidth >= cropBaseSize or actWidth >= cropBaseSize:
+        elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
+            cropToSquare("a")
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)
             
         else:
+            cropToSquare("b")
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
             
     
-
+        
         
         #need use layer bounds
       
