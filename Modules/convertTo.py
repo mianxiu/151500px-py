@@ -17,18 +17,7 @@ file_path = r"H:\Github\PSB压缩测试文件\a3.psb"
 cropBaseSize = 1500
 paddingSize = 10
 
-def checkMAINlayerSet(file_path):
-    return
 
-def mergeToSmartLayer(ps:Session):
-    
-    return
-
-        # weight and height
-def getSize(layer):
-    
-    
-    return
 
 with Session(file_path, action="open") as ps:
 
@@ -120,7 +109,7 @@ with Session(file_path, action="open") as ps:
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
             
     
-        
+
         
         #need use layer bounds
       
