@@ -12,9 +12,9 @@ Author: Jan Bodnar
 Website: zetcode.com
 """
 
-from PySide6.QtWidgets import (QMainWindow, QTextEdit,
+from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
-from PySide6.QtGui import QIcon, QAction
+from PySide6.QtGui import QPalette,QColor
 from pathlib import Path
 import sys,os
 
@@ -23,63 +23,56 @@ def getFiles(path):
             if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
                 print(os.path.join(path, filePath))
         
-class Example(QMainWindow):
 
-    def __init__(self):
-        super().__init__()
-
-        self.initUI()
-
-
-    def initUI(self):
-
-        self.textEdit = QTextEdit()
-        self.setCentralWidget(self.textEdit)
-        self.statusBar()
-
-
-        
-        
-        folderBtn = QPushButton("Open Folder",self)
-        folderBtn.clicked.connect(self.showFolderDialog)
-        
-        fileBtn = QPushButton("Select File",self)
-        fileBtn.clicked.connect(self.showFilesDialog)
-        
-        # layout
-        hbox = QHBoxLayout()
-        hbox.addStretch(1)
-        hbox.addWidget(folderBtn)
-        hbox.addWidget(fileBtn)
-
-        vbox = QVBoxLayout()
-        vbox.addStretch(1)
-        vbox.addLayout(hbox)
-
-        self.setLayout(vbox)
-
-        self.setGeometry(300, 300, 350, 450)
-        self.setWindowTitle('151500PX')
-        self.show()
-
-
-
-
-    def showFolderDialog(self):
-        fileName = QFileDialog.getExistingDirectory(self,"/home/jana")
+def showFolderDialog():
+        fileName = QFileDialog.getExistingDirectory()
         getFiles(fileName)
         
         
-    def showFilesDialog(self):
-        fileName = QFileDialog.getOpenFileNames(self,("Open Image"), "/home/jana", ("Image Files (*.tif *.psd *.psb)"))
+def showFilesDialog():
+        fileName = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         print (fileName)
-    
-def main():
+        
+class Color(QWidget):
 
-    app = QApplication(sys.argv)
-    ex = Example()
-    sys.exit(app.exec())
+    def __init__(self, color):
+        super(Color, self).__init__()
+        self.setAutoFillBackground(True)
+
+        palette = self.palette()
+        palette.setColor(QPalette.Window, QColor(color))
+        self.setPalette(palette)
+        
+class MainWindow(QMainWindow):
+
+    def __init__(self):
+        super(MainWindow, self).__init__()
+
+        self.setWindowTitle("My App")
+        
+        folderBtn = QPushButton("Folder")
+        folderBtn.clicked.connect(showFolderDialog)
+        
+        fileBtn = QPushButton("Select PSB/PSD/TIFF")
+        fileBtn.clicked.connect(showFilesDialog)
+
+        layout = QVBoxLayout()
+        layout.addWidget(folderBtn)
+        layout.addWidget(fileBtn)
+        layout.addWidget(Color('red'))
+        layout.addWidget(Color('green'))
+        layout.addWidget(Color('blue'))
+
+        widget = QWidget()
+        widget.setLayout(layout)
+        self.setCentralWidget(widget)
 
 
-if __name__ == '__main__':
-    main()
+
+  
+app = QApplication(sys.argv)
+
+window = MainWindow()
+window.show()
+
+app.exec_()
