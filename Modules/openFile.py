@@ -16,23 +16,58 @@ from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
 from PySide6.QtGui import QPalette,QColor
 from pathlib import Path
-import sys,os
+import sys,os,re
 
 RootPath = ''
+exoportDirPathList = []
+
+exportDirName = 'export_'
+
+def createFolder(pathOrPathList):
+    
+    def create(path):
+        if pathOrPathList !='':
+            print("create Folder done")
+            os.makedirs(os.path.join(path),exist_ok=True)
+ 
+    print("create Folder:",pathOrPathList)
+    
+    if isinstance(pathOrPathList,list):
+        for p in pathOrPathList:
+            create(os.path.join(p,exportDirName))
+    elif isinstance(pathOrPathList,str):
+        create(os.path.join(pathOrPathList,exportDirName))
+    else:
+        return
+
+
+
 
 def getFiles(path):
-        print(path)
+        #print(path)
+        global exoportDirPathList
         if path != '':
             for filePath in os.listdir(path):
                 if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
+                    exportDirPath = os.path.join(path, filePath)
+                    exoportDirPathList.append(exportDirPath)
                     print(os.path.join(path, filePath))
 
 def getFilesTraverse(path):
-        print(path)
+        #print(path)
+        global exoportDirPathList
         if path != '':
-            for root,dir, files in os.walk(path,topdown=False):
+            for root,subDir, files in os.walk(path,topdown=False):
+                #print("@@@",root,subDir)   
+                for dir in subDir:
+                    exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
+                    exoportDirPathList.append(exportDirPath)
+                    print('#####',exportDirPath)
+             
+                
                 for filePath in files:
                     if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
+                        
                         print(os.path.join(root,filePath))
 
 
@@ -49,17 +84,12 @@ def showFolderDialog(traverse:bool):
         
         
 def showFilesDialog():  
+        # use global key to change var 
         global RootPath
-        RootPath = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
-        print (RootPath[0])
-
-def createFolder():
-    print("create Folder:",RootPath)
-    if RootPath !='':
-        print("create Folder done")
-        os.makedirs(RootPath+'/export_',exist_ok=True)
- 
-
+        r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
+        RootPath = list(map(lambda s:os.path.split(s)[0],r[0]))
+        
+        print ("$$$",RootPath)
 
 class Color(QWidget):
 
@@ -78,8 +108,8 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("My App")
         
-        folderBtn = QPushButton("Folder")
-        traverseBtn = QCheckBox("Traverse")
+        folderBtn = QPushButton("选取文件夹")
+        traverseBtn = QCheckBox("⚠️包含子文件夹")
 
         def FolderBtn():
             if traverseBtn.isChecked():
@@ -91,27 +121,46 @@ class MainWindow(QMainWindow):
                 
         folderBtn.clicked.connect(FolderBtn)
         
-        fileBtn = QPushButton("Select PSB/PSD/TIFF")
+        fileBtn = QPushButton("选PSB/PSD/TIFF文件")
         fileBtn.clicked.connect(showFilesDialog)
         
         listText = QLabel()
         listText.setStyleSheet("border: 1px solid black")
         
+        isSRGB = QCheckBox("to sRGB")
+        isSRGB.setChecked(True)
+  
+        unCompressBtn = QCheckBox("⚠️unCompress")
         
-        
+                
         def compress():
-            print(RootPath,"~~~~~")
-            createFolder()
+            
+            if traverseBtn.isChecked():
+                print("Traverse:",True)
+                createFolder(exoportDirPathList)
+            else:
+                print("Traverse:",False)
+                print(RootPath)
+                createFolder(RootPath)
+            
         
-        doBtn = QPushButton("😨 Compress Export")
-        doBtn.clicked.connect(compress)
+        compressBtn = QPushButton("😨 Compress Export")
+        compressBtn.clicked.connect(compress)
 
+
+        # add ui
         layout = QVBoxLayout()
-        layout.addWidget(folderBtn)
         layout.addWidget(traverseBtn)
+        layout.addWidget(folderBtn)    
         layout.addWidget(fileBtn)
         layout.addWidget(listText)
-        layout.addWidget(doBtn)
+        
+        layout2 = QHBoxLayout()
+        layout2.addWidget(isSRGB)
+        layout2.addWidget(unCompressBtn)
+        layout.addLayout(layout2)
+        
+        layout.addWidget(compressBtn)
         layout.addWidget(Color('red'))
         layout.addWidget(Color('green'))
         layout.addWidget(Color('blue'))
