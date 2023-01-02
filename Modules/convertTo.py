@@ -21,7 +21,6 @@ paddingSize = 10
 
 with Session(file_path, action="open") as ps:
 
-
     try:
         layer_set = ps.active_document.layerSets.getByName("MAIN")
     except:
@@ -52,7 +51,6 @@ with Session(file_path, action="open") as ps:
         
         #
         def cropToSquare(type):
-            
             
             if actWidth>actHeight:
                 
@@ -94,12 +92,25 @@ with Session(file_path, action="open") as ps:
                 bottom = actLayer_bounds[3]+topMargin
                 ps.active_document.crop(bounds=[left,top,right,bottom])
 
-            
+        def converToSRGB():
+                desc1 = ps.ActionDescriptor();
+                ref1 = ps.ActionReference();
+                ref1.putEnumerated(ps.app.charIDToTypeID( "Dcmn" ),ps.app.charIDToTypeID( "Ordn" ),ps.app.charIDToTypeID( "Trgt" ) );
+                desc1.putReference(ps.app.charIDToTypeID( "null" ), ref1 );
+                desc1.putString(ps.app.charIDToTypeID( "T   " ), """sRGB IEC61966-2.1""" );
+                desc1.putEnumerated(ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Img " ) );
+                desc1.putBoolean(ps.app.charIDToTypeID( "MpBl" ), True );
+                desc1.putBoolean(ps.app.charIDToTypeID( "Dthr" ), True );
+                desc1.putBoolean(ps.app.charIDToTypeID( "Fltt" ), False );
+                desc1.putBoolean(ps.app.stringIDToTypeID( "rasterizePlaced" ), False );
+                desc1.putInteger(ps.app.charIDToTypeID( "sdwM" ), -1 );
+                ps.app.executeAction(ps.app.stringIDToTypeID( "convertToProfile" ), desc1, ps.DialogModes.DisplayNoDialogs );
     
         #
         if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
             cropToSquare("a")
+            converToSRGB()
         elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
             cropToSquare("a")
             ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)
