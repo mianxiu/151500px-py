@@ -12,7 +12,7 @@ Author: Jan Bodnar
 Website: zetcode.com
 """
 
-from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,
+from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,QLineEdit,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
 from PySide6.QtGui import QPalette,QColor
 from pathlib import Path
@@ -127,6 +127,15 @@ class MainWindow(QMainWindow):
         listText = QLabel()
         listText.setStyleSheet("border: 1px solid black")
         
+        clipWidthLabel = QLabel('Width')
+        clipWidthText = QLineEdit('1500')
+        clipWidth = QVBoxLayout()
+        clipWidth.addWidget(clipWidthLabel)
+        clipWidth.addWidget(clipWidthText)
+        
+        clipHeightText = QLineEdit('1500')
+        paddingText = QLineEdit('10')
+        
         isSRGB = QCheckBox("to sRGB")
         isSRGB.setChecked(True)
   
@@ -158,7 +167,17 @@ class MainWindow(QMainWindow):
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
         layout2.addWidget(unCompressBtn)
+        
+        
+        
+        layout3 = QHBoxLayout()
+        layout3.addLayout(clipWidth)
+        layout3.addWidget(clipHeightText)
+        layout3.addWidget(paddingText)
+        
+        layout.addLayout(layout3)
         layout.addLayout(layout2)
+        
         
         layout.addWidget(compressBtn)
         layout.addWidget(Color('red'))
