@@ -106,11 +106,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                     desc1.putInteger(ps.app.charIDToTypeID( "sdwM" ), -1 );
                     ps.app.executeAction(ps.app.stringIDToTypeID( "convertToProfile" ), desc1, ps.DialogModes.DisplayNoDialogs );
         
+
             #
             if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
                 ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
                 cropToSquare("a")
-                converToSRGB()
+                
+                if isSRGB:
+                    converToSRGB()
+
             elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
                 cropToSquare("a")
                 ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)

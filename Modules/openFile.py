@@ -12,16 +12,19 @@ Author: Jan Bodnar
 Website: zetcode.com
 """
 
-from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,QLineEdit,
+from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
 from PySide6.QtGui import QPalette,QColor
 from pathlib import Path
 import sys,os,re
 
+
 RootPath = ''
 exoportDirPathList = []
 
 exportDirName = 'export_'
+
+pathListText = ''
 
 def createFolder(pathOrPathList):
     
@@ -63,11 +66,10 @@ def getFilesTraverse(path):
                     exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
                     exoportDirPathList.append(exportDirPath)
                     print('#####',exportDirPath)
-             
+                    
                 
                 for filePath in files:
-                    if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
-                        
+                    if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):  
                         print(os.path.join(root,filePath))
 
 
@@ -106,7 +108,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super(MainWindow, self).__init__()
 
-        self.setWindowTitle("My App")
+        self.setWindowTitle("151500PX-Export")
         
         folderBtn = QPushButton("选取文件夹")
         traverseBtn = QCheckBox("⚠️包含子文件夹")
@@ -118,30 +120,57 @@ class MainWindow(QMainWindow):
             else:
                 print("Traverse:",False)
                 showFolderDialog(False)
+            # output log
+            listText.setText('\n'.join(exoportDirPathList))
+            listText.setMinimumHeight(listText.height()*len(exoportDirPathList))
+            print(listText.height(),len(exoportDirPathList))
                 
         folderBtn.clicked.connect(FolderBtn)
         
         fileBtn = QPushButton("选PSB/PSD/TIFF文件")
         fileBtn.clicked.connect(showFilesDialog)
         
-        listText = QLabel()
-        listText.setStyleSheet("border: 1px solid black")
+        listText = QLabel("--输出记录--")
+        listText.setMinimumWidth(300)
+        #listText.setStyleSheet("border: 1px solid black")
+    
+        listTextScroll = QScrollArea()
+        listTextScroll.setMaximumHeight(60)
+        listTextScroll.setWidget(listText)
+        # listText.setMaximumHeight(50)
         
-        clipWidthLabel = QLabel('Width')
+        clipWidthLabel = QLabel('W')
         clipWidthText = QLineEdit('1500')
-        clipWidth = QVBoxLayout()
+        
+        clipHeightLabel = QLabel('H')
+        clipHeightText = QLineEdit('1500')
+  
+        paddingTextLabel = QLabel('Padding')
+        paddingText = QLineEdit('10')
+        
+        clipWidth = QHBoxLayout()
         clipWidth.addWidget(clipWidthLabel)
         clipWidth.addWidget(clipWidthText)
         
-        clipHeightText = QLineEdit('1500')
-        paddingText = QLineEdit('10')
+        clipHeight = QHBoxLayout()
+        clipHeight.addWidget(clipHeightLabel)
+        clipHeight.addWidget(clipHeightText)
         
-        isSRGB = QCheckBox("to sRGB")
+        paddingNum =QHBoxLayout()
+        paddingNum.addWidget(paddingTextLabel)
+        paddingNum.addWidget(paddingText)
+        
+        
+        isSRGB = QCheckBox("转换成sRGB配置")
         isSRGB.setChecked(True)
-  
-        unCompressBtn = QCheckBox("⚠️unCompress")
         
-                
+        isSharpen = QCheckBox("锐化TIFF")
+        isSharpen.setChecked(False)
+  
+        unCompressBtn = QCheckBox("⚠️不压缩") 
+        
+        
+        
         def compress():
             
             if traverseBtn.isChecked():
@@ -151,29 +180,32 @@ class MainWindow(QMainWindow):
                 print("Traverse:",False)
                 print(RootPath)
                 createFolder(RootPath)
+                
             
+        
         
         compressBtn = QPushButton("😨 Compress Export")
         compressBtn.clicked.connect(compress)
-
+        
 
         # add ui
         layout = QVBoxLayout()
         layout.addWidget(traverseBtn)
         layout.addWidget(folderBtn)    
         layout.addWidget(fileBtn)
-        layout.addWidget(listText)
+        layout.addWidget(listTextScroll)
         
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
+        layout2.addWidget(isSharpen)
         layout2.addWidget(unCompressBtn)
         
         
         
         layout3 = QHBoxLayout()
         layout3.addLayout(clipWidth)
-        layout3.addWidget(clipHeightText)
-        layout3.addWidget(paddingText)
+        layout3.addLayout(clipHeight)
+        layout3.addLayout(paddingNum)
         
         layout.addLayout(layout3)
         layout.addLayout(layout2)
@@ -194,6 +226,8 @@ class MainWindow(QMainWindow):
 app = QApplication(sys.argv)
 
 window = MainWindow()
+#if the size < current size,is min
+window.resize(200,400)
 window.show()
 
 app.exec()
