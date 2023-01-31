@@ -114,33 +114,26 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 ps.app.executeAction( ps.app.stringIDToTypeID( "selectAllLayers" ), desc1);
                 
              # applyLocking
-            def applyLockingProtectAll():
+            def applyLockingProtectAll(isProtectAll:bool):
+                typeStringID = "protectAll" if isProtectAll is True else "protectNone"
+                                      
                 desc1 = ps.ActionDescriptor();
                 ref1 = ps.ActionReference();
                 ref1.putEnumerated( ps.app.charIDToTypeID( "Lyr " ), ps.app.charIDToTypeID( "Ordn" ), ps.app.charIDToTypeID( "Trgt" ) );
                 desc1.putReference( ps.app.charIDToTypeID( "null" ), ref1 );
                 desc2 = ps.ActionDescriptor();
-                desc2.putBoolean( ps.app.stringIDToTypeID( "protectAll" ), True );
+                desc2.putBoolean( ps.app.stringIDToTypeID( typeStringID ), True );
                 desc1.putObject( ps.app.stringIDToTypeID( "layerLocking" ), ps.app.stringIDToTypeID( "layerLocking" ), desc2 );
                 ps.app.executeAction( ps.app.stringIDToTypeID( "applyLocking" ), desc1, ps.DialogModes.DisplayNoDialogs );
             #
-                         # applyLocking
-            def applyLockingProtectNone():
-                desc1 = ps.ActionDescriptor();
-                ref1 = ps.ActionReference();
-                ref1.putEnumerated( ps.app.charIDToTypeID( "Lyr " ), ps.app.charIDToTypeID( "Ordn" ), ps.app.charIDToTypeID( "Trgt" ) );
-                desc1.putReference( ps.app.charIDToTypeID( "null" ), ref1 );
-                desc2 = ps.ActionDescriptor();
-                desc2.putBoolean( ps.app.stringIDToTypeID( "protectNone" ), True );
-                desc1.putObject( ps.app.stringIDToTypeID( "layerLocking" ), ps.app.stringIDToTypeID( "layerLocking" ), desc2 );
-                ps.app.executeAction( ps.app.stringIDToTypeID( "applyLocking" ), desc1, ps.DialogModes.DisplayNoDialogs );
             #
             if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
                 ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
                 cropToSquare("a")
                 selectAllLayer()
-                applyLockingProtectAll()
-                applyLockingProtectNone()
+                applyLockingProtectAll(True)
+                applyLockingProtectAll(False)
+      
                 
                 if isSRGB:
                     converToSRGB()
