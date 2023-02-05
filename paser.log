@@ -1,8 +1,9 @@
-desc1 = ps.ActionDescriptor();
-ref1 = ps.ActionReference();
-ref1.putEnumerated( ps.app.charIDToTypeID( "Lyr " ), ps.app.charIDToTypeID( "Ordn" ), ps.app.charIDToTypeID( "Trgt" ) );
+desc1 =ps.ActionDescriptor();
+ref1 =ps.ActionReference();
+ref1.putName( ps.app.charIDToTypeID( "Lyr " ), "MAIN" );
 desc1.putReference( ps.app.charIDToTypeID( "null" ), ref1 );
-desc2 = ps.ActionDescriptor();
-desc2.putBoolean( ps.app.stringIDToTypeID( "protectAll" ), true );
-desc1.putObject( ps.app.stringIDToTypeID( "layerLocking" ), ps.app.stringIDToTypeID( "layerLocking" ), desc2 );
-ps.executeAction( ps.app.stringIDToTypeID( "applyLocking" ), desc1, ps.DialogModes.DisplayNoDialogs );
+desc1.putBoolean( ps.app.charIDToTypeID( "MkVs" ), False );
+list1 =ps.ActionList();
+list1.putInteger( 53 );
+desc1.putList( ps.app.charIDToTypeID( "LyrI" ), list1 );
+ps.app.executeAction( ps.app.charIDToTypeID( "slct" ), desc1 );

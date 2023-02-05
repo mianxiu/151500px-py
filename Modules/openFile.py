@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,Q
 from PySide6.QtGui import QPalette,QColor
 from pathlib import Path
 import sys,os,re
+import convertTo
 
 
 RootPath = ''
@@ -181,7 +182,7 @@ class MainWindow(QMainWindow):
                 print(RootPath)
                 createFolder(RootPath)
                 
-            
+            convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
         
         
         compressBtn = QPushButton("😨 Compress Export")
