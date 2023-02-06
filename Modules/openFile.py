@@ -181,8 +181,8 @@ class MainWindow(QMainWindow):
                 print("Traverse:",False)
                 print(RootPath)
                 createFolder(RootPath)
-                
-            convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+                convertTo.exportFile(True,True,RootPath)
+            
         
         
         compressBtn = QPushButton("😨 Compress Export")

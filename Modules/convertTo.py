@@ -10,9 +10,9 @@ from tempfile import mkdtemp
 # Import local modules
 from photoshop import Session
 
-def exportFile(isSRGB=True,isCompress=True,filePath=''):
+def exportFile(isSRGB=True,isCompress=True,soureFilePath=''):
 
-    file_path = filePath
+    file_path = soureFilePath
 
     cropBaseSize = 1500
     paddingSize = 10
@@ -113,8 +113,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                     desc1.putReference(ps.app.charIDToTypeID( "null" ), ref1 );
                     desc1.putString(ps.app.charIDToTypeID( "T   " ), """sRGB IEC61966-2.1""" );
                     desc1.putEnumerated(ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Img " ) );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "MpBl" ), False );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "Dthr" ), False );
+                    desc1.putBoolean(ps.app.charIDToTypeID( "MpBl" ), True );
+                    desc1.putBoolean(ps.app.charIDToTypeID( "Dthr" ), True );
                     desc1.putBoolean(ps.app.charIDToTypeID( "Fltt" ), False );
                     desc1.putBoolean(ps.app.stringIDToTypeID( "rasterizePlaced" ), False );
                     desc1.putInteger(ps.app.charIDToTypeID( "sdwM" ), 2 );
@@ -229,9 +229,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
             #need use layer bounds
 
             #if isSRGB:
-            #converToSRGB()
             
-            
+
             selectAllLayer()
             applyLockingProtectAll(True)
             applyLockingProtectAll(False)
@@ -247,8 +246,14 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
             #delHideLayer()
             #selectNoneLayer()
             #selectLayerNameMain()
-            #toSmartObject()
-            converToSRGB()
+            toSmartObject()
+            jsx = r"""
+            var doc = app.activeDocument;
+            doc.convertProfile("sRGB IEC61966-2.1",Intent.RELATIVECOLORIMETRIC,true,true)
+            """
+            ps.app.doJavaScript(jsx)
+            
+            #converToSRGB()
             
             
             
@@ -266,5 +271,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
         #ps.app.executeAction(b,descriptor)
     
       
-exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+#exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+exportFile(True,True,r"E:\文档\Tencent Files\848107860\FileRecv\openFile\test psb\IMG_8004-1.psb")
     
