@@ -39,11 +39,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 
             ps.echo(layer_set.layers.length)
             
-
-            toSmartObject()
-            
+            # Start up Photoshop application and set units to px
+            start_ruler_units = ps.app.preferences.rulerUnits
+            ps.app.preferences.rulerUnits = ps.Units.Pixels
   
-
+            toSmartObject()
             # for main_layer in layer_set.layers:
             #     ps.echo(main_layer.name,main_layer.bounds)
             
@@ -105,20 +105,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 ps.app.executeAction( ps.app.stringIDToTypeID( "rasterizeLayer" ), desc1, ps.DialogModes.DisplayNoDialogs );
                 
                 
-            def converToSRGB():
-                    
-                    desc1 = ps.ActionDescriptor();
-                    ref1 = ps.ActionReference();
-                    ref1.putEnumerated(ps.app.charIDToTypeID( "Dcmn" ),ps.app.charIDToTypeID( "Ordn" ),ps.app.charIDToTypeID( "Trgt" ) );
-                    desc1.putReference(ps.app.charIDToTypeID( "null" ), ref1 );
-                    desc1.putString(ps.app.charIDToTypeID( "T   " ), """sRGB IEC61966-2.1""" );
-                    desc1.putEnumerated(ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Img " ) );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "MpBl" ), False );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "Dthr" ), False );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "Fltt" ), False );
-                    desc1.putBoolean(ps.app.stringIDToTypeID( "rasterizePlaced" ), False );
-                    desc1.putInteger(ps.app.charIDToTypeID( "sdwM" ), 2 );
-                    ps.app.executeAction(ps.app.stringIDToTypeID( "convertToProfile" ), desc1, ps.DialogModes.DisplayNoDialogs );
+            def converToSRGB():                    
+                jsx = r"""
+                var doc = app.activeDocument;
+                doc.convertProfile("sRGB IEC61966-2.1",Intent.PERCEPTUAL,true,true)
+                """
+                ps.app.doJavaScript(jsx)
         
             def selectAllLayer():
                 desc3 = ps.ActionDescriptor();
@@ -199,56 +191,51 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 list1.putInteger(1);
                 desc1.putList( ps.app.charIDToTypeID( "LyrI" ), list1 );
                 ps.app.executeAction( ps.app.charIDToTypeID( "slct" ), desc1 );
-                
-            if actWidth >= cropBaseSize and actHeight >= cropBaseSize:
-                
+            
+            
 
-                    
-                
+            
+            if actWidth >= cropBaseSize and actHeight >= cropBaseSize: 
                 cropToSquare("a")
                 ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
-     
-                
-
 
             elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
                 cropToSquare("a")
-                ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)
-                
+                ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)     
             else:
                 cropToSquare("b")
                 ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
                 
-            # delete ohter layers
+            # Make sure to set the ruler units prior to creating the document.
+            ps.app.preferences.rulerUnits = start_ruler_units
   
             # select all layer
 
 
-           
+
             
             #need use layer bounds
 
-            #if isSRGB:
-            #converToSRGB()
+            # toSmartObject()
+            # selectAllLayer()
+            # applyLockingProtectAll(True)
+            # applyLockingProtectAll(False)
+            # showOnly()
             
+            # # newLayer = ps.active_document.artLayers.add()
+            # # newLayer.name="--ACTIVE--"
+            # # ps.active_document.activeLayer = ps.active_document.artLayers.getByName("--ACTIVE--")
+            # toSmartObject()
+            # rasterizeLayer()
+            # #mergeNew()   
             
-            selectAllLayer()
-            applyLockingProtectAll(True)
-            applyLockingProtectAll(False)
-            showOnly()
+            # #delHideLayer()
+            # #selectNoneLayer()
+            # #selectLayerNameMain()
+            # #toSmartObject()
+            # if isSRGB:
+            #     converToSRGB()          
             
-            # newLayer = ps.active_document.artLayers.add()
-            # newLayer.name="--ACTIVE--"
-            # ps.active_document.activeLayer = ps.active_document.artLayers.getByName("--ACTIVE--")
-            toSmartObject()
-            rasterizeLayer()
-            #mergeNew()   
-            
-            #delHideLayer()
-            #selectNoneLayer()
-            #selectLayerNameMain()
-            #toSmartObject()
-            converToSRGB()
             
             
             
@@ -266,5 +253,5 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
         #ps.app.executeAction(b,descriptor)
     
       
-exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+#exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
     

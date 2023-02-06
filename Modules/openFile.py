@@ -21,7 +21,9 @@ import convertTo
 
 
 RootPath = ''
-exoportDirPathList = []
+RootFilePath =''
+exportDirPathList = []
+exportFilePathList = []
 
 exportDirName = 'export_'
 
@@ -49,29 +51,36 @@ def createFolder(pathOrPathList):
 
 def getFiles(path):
         #print(path)
-        global exoportDirPathList
+        global exportDirPathList,RootFilePath,exportFilePathList
         if path != '':
             for filePath in os.listdir(path):
                 if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
                     exportDirPath = os.path.join(path, filePath)
-                    exoportDirPathList.append(exportDirPath)
-                    print(os.path.join(path, filePath))
+                    exportDirPathList.append(exportDirPath)
+                    #RootFilePath = exportDirPathList
+                    #print('+++++',os.path.join(path, filePath))
 
 def getFilesTraverse(path):
         #print(path)
-        global exoportDirPathList
+        global exportDirPathList,RootFilePath,exportFilePathList
+        RootFilePath = list(())
         if path != '':
             for root,subDir, files in os.walk(path,topdown=False):
                 #print("@@@",root,subDir)   
                 for dir in subDir:
                     exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
-                    exoportDirPathList.append(exportDirPath)
-                    print('#####',exportDirPath)
+                    exportDirPathList.append(exportDirPath)
+                    #RootFilePath = exportDirPathList
+                    #print('+++++Traverse',exportDirPath)
+                    #print(RootFilePath)
                     
+                #
                 
                 for filePath in files:
                     if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):  
                         print(os.path.join(root,filePath))
+                        exportFilePathList.append(os.path.join(root,filePath))
+                        
 
 
 def showFolderDialog(traverse:bool):
@@ -88,11 +97,11 @@ def showFolderDialog(traverse:bool):
         
 def showFilesDialog():  
         # use global key to change var 
-        global RootPath
+        global RootPath,RootFilePath
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         RootPath = list(map(lambda s:os.path.split(s)[0],r[0]))
-        
-        print ("$$$",RootPath)
+        RootFilePath= list(map(lambda s:os.path.split(s)[1],r[0]))
+        print ("$$$",RootPath,'~~',RootFilePath)
 
 class Color(QWidget):
 
@@ -122,9 +131,9 @@ class MainWindow(QMainWindow):
                 print("Traverse:",False)
                 showFolderDialog(False)
             # output log
-            listText.setText('\n'.join(exoportDirPathList))
-            listText.setMinimumHeight(listText.height()*len(exoportDirPathList))
-            print(listText.height(),len(exoportDirPathList))
+            listText.setText('\n'.join(exportDirPathList))
+            listText.setMinimumHeight(listText.height()*len(exportDirPathList))
+            print(listText.height(),len(exportDirPathList))
                 
         folderBtn.clicked.connect(FolderBtn)
         
@@ -176,13 +185,18 @@ class MainWindow(QMainWindow):
             
             if traverseBtn.isChecked():
                 print("Traverse:",True)
-                createFolder(exoportDirPathList)
+                createFolder(exportDirPathList)
+                for i in exportFilePathList:
+                    convertTo.exportFile(True,True,i)
             else:
                 print("Traverse:",False)
                 print(RootPath)
                 createFolder(RootPath)
                 
-            convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+                print("-_-_-_",RootFilePath)
+                for i in range(len(RootFilePath)):
+                    convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
+            #convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
         
         
         compressBtn = QPushButton("😨 Compress Export")
