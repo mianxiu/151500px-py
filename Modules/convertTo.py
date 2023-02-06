@@ -105,20 +105,12 @@ def exportFile(isSRGB=True,isCompress=True,soureFilePath=''):
                 ps.app.executeAction( ps.app.stringIDToTypeID( "rasterizeLayer" ), desc1, ps.DialogModes.DisplayNoDialogs );
                 
                 
-            def converToSRGB():
-                    
-                    desc1 = ps.ActionDescriptor();
-                    ref1 = ps.ActionReference();
-                    ref1.putEnumerated(ps.app.charIDToTypeID( "Dcmn" ),ps.app.charIDToTypeID( "Ordn" ),ps.app.charIDToTypeID( "Trgt" ) );
-                    desc1.putReference(ps.app.charIDToTypeID( "null" ), ref1 );
-                    desc1.putString(ps.app.charIDToTypeID( "T   " ), """sRGB IEC61966-2.1""" );
-                    desc1.putEnumerated(ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Inte" ),ps.app.charIDToTypeID( "Img " ) );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "MpBl" ), True );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "Dthr" ), True );
-                    desc1.putBoolean(ps.app.charIDToTypeID( "Fltt" ), False );
-                    desc1.putBoolean(ps.app.stringIDToTypeID( "rasterizePlaced" ), False );
-                    desc1.putInteger(ps.app.charIDToTypeID( "sdwM" ), 2 );
-                    ps.app.executeAction(ps.app.stringIDToTypeID( "convertToProfile" ), desc1, ps.DialogModes.DisplayNoDialogs );
+            def converToSRGB():                   
+                jsx = r"""
+                var doc = app.activeDocument;
+                doc.convertProfile("sRGB IEC61966-2.1",Intent.PERCEPTUAL,true,true)
+                """
+                ps.app.doJavaScript(jsx)
         
             def selectAllLayer():
                 desc3 = ps.ActionDescriptor();
@@ -247,13 +239,8 @@ def exportFile(isSRGB=True,isCompress=True,soureFilePath=''):
             #selectNoneLayer()
             #selectLayerNameMain()
             toSmartObject()
-            jsx = r"""
-            var doc = app.activeDocument;
-            doc.convertProfile("sRGB IEC61966-2.1",Intent.RELATIVECOLORIMETRIC,true,true)
-            """
-            ps.app.doJavaScript(jsx)
-            
-            #converToSRGB()
+
+            converToSRGB()
             
             
             
