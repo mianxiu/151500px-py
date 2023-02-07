@@ -31,20 +31,18 @@ pathListText = ''
 
 def createFolder(pathOrPathList):
     
+    print("wait for create",pathOrPathList)
+    
     def create(path):
         if pathOrPathList !='':
-            print("create Folder done")
+            print("create Folder done",path)
             os.makedirs(os.path.join(path),exist_ok=True)
- 
-    print("create Folder:",pathOrPathList)
+    
+    # print("create Folder:",pathOrPathList)
     
     if isinstance(pathOrPathList,list):
         for p in pathOrPathList:
-            create(os.path.join(p,exportDirName))
-    elif isinstance(pathOrPathList,str):
-        create(os.path.join(pathOrPathList,exportDirName))
-    else:
-        return
+            create(p)
 
 
 
@@ -66,20 +64,25 @@ def getFilesTraverse(path):
         RootFilePath = list(())
         if path != '':
             for root,subDir, files in os.walk(path,topdown=False):
-                #print("@@@",root,subDir)   
-                for dir in subDir:
-                    exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
-                    exportDirPathList.append(exportDirPath)
-                    #RootFilePath = exportDirPathList
-                    #print('+++++Traverse',exportDirPath)
-                    #print(RootFilePath)
+                
+                # print("@@@",root,subDir)   
+                # for dir in subDir:
+                #     exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
+                #     exportDirPathList.append(exportDirPath)
+                #     #RootFilePath = exportDirPathList
+                #     #print('+++++Traverse',exportDirPath)
+                #     #print(RootFilePath)
                     
                 #
                 
-                for filePath in files:
-                    if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):  
-                        print(os.path.join(root,filePath))
-                        exportFilePathList.append(os.path.join(root,filePath))
+                for fileName in files:
+                    if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
+                        print('^^^',root,fileName)
+                        
+                        exportDirPathCache = root.replace(path,os.path.join(RootPath,exportDirName))
+                        exportDirPathList.append(exportDirPathCache)
+                        print('replace: ',exportDirPathCache)
+                        exportFilePathList.append(os.path.join(root,fileName))
                         
 
 
@@ -182,20 +185,22 @@ class MainWindow(QMainWindow):
         
         
         def compress():
-            
+            global exportDirPathList,exportFilePathList
             if traverseBtn.isChecked():
                 print("Traverse:",True)
                 createFolder(exportDirPathList)
-                for i in exportFilePathList:
-                    convertTo.exportFile(True,True,i)
+                #for i in exportFilePathList:
+                    #convertTo.exportFile(True,True,i)
+                exportDirPathList = []
+                exportFilePathList = []
             else:
                 print("Traverse:",False)
                 print(RootPath)
                 createFolder(RootPath)
                 
                 print("-_-_-_",RootFilePath)
-                for i in range(len(RootFilePath)):
-                    convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
+                #for i in range(len(RootFilePath)):
+                    #convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
             #convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
         
         
