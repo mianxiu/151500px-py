@@ -77,13 +77,26 @@ def getFilesTraverse(path):
                 
                 for fileName in files:
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
-                        print('^^^',root,fileName)
                         
-                        exportDirPathCache = root.replace(path,os.path.join(RootPath,exportDirName))
-                        exportDirPathList.append(exportDirPathCache)
-                        print('replace: ',exportDirPathCache)
-                        exportFilePathList.append(os.path.join(root,fileName))
+                        r = f"{RootPath}.{exportDirName}"
+                        hasFileDirPath = re.search(r,root)
                         
+                        
+                        
+                        
+                        # don't traverse export dir
+                        if hasFileDirPath is None: 
+                            
+                            print('^^^',root,fileName,hasFileDirPath,r)
+                            
+                            exportDirPathCache = root.replace(path,os.path.join(RootPath,exportDirName))
+                            exportDirPathList.append(exportDirPathCache)
+                            
+                            
+                            #print('replace: ',exportDirPathCache)
+                            exportFilePathList.append(os.path.join(root,fileName))
+                        else:
+                            print('//////',root,fileName,hasFileDirPath,r)
 
 
 def showFolderDialog(traverse:bool):
