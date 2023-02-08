@@ -25,7 +25,7 @@ RootFilePath =''
 exportDirPathList = []
 exportFilePathList = []
 
-exportDirName = 'export_'
+exportDirName = '--EXPORT'
 
 pathListText = ''
 
