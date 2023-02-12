@@ -80,10 +80,7 @@ def getFilesTraverse(path):
                         
                         r = f"{RootPath}.{exportDirName}"
                         hasFileDirPath = re.search(r,root)
-                        
-                        
-                        
-                        
+                                        
                         # don't traverse export dir
                         if hasFileDirPath is None: 
                             
@@ -212,8 +209,11 @@ class MainWindow(QMainWindow):
                 createFolder(RootPath)
                 
                 print("-_-_-_",RootFilePath)
-                #for i in range(len(RootFilePath)):
-                    #convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
+                for i in range(len(RootFilePath)):
+                    convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
+                    
+                exportDirPathList = []
+                exportFilePathList = []
             #convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
         
         

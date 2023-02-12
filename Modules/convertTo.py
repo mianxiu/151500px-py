@@ -169,6 +169,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 desc1.putBoolean( ps.app.stringIDToTypeID( "dontRecord" ), True );
                 desc1.putBoolean( ps.app.stringIDToTypeID( "forceNotify" ), True );
                 ps.app.executeAction( ps.app.stringIDToTypeID( "hostFocusChanged" ), desc1);
+                
             def delHideLayer():
                     idDlt =ps.app.charIDToTypeID( "Dlt " );
                     desc228 = ps.ActionDescriptor();
@@ -192,8 +193,18 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 desc1.putList( ps.app.charIDToTypeID( "LyrI" ), list1 );
                 ps.app.executeAction( ps.app.charIDToTypeID( "slct" ), desc1 );
             
-            
-
+            def newBackground():
+                jsx=r"""
+                var desc1 = new ActionDescriptor();
+                var ref1 = new ActionReference();
+                ref1.putClass( charIDToTypeID( "BckL" ) );
+                desc1.putReference( charIDToTypeID( "null" ), ref1 );
+                var ref2 = new ActionReference();
+                ref2.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                desc1.putReference( charIDToTypeID( "Usng" ), ref2 );
+                executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
+                """
+                ps.app.doJavaScript(jsx)
             
             if actWidth >= cropBaseSize and actHeight >= cropBaseSize: 
                 cropToSquare("a")
@@ -211,35 +222,32 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
   
             # select all layer
 
-
+            
 
             
             #need use layer bounds
 
-            # toSmartObject()
-            # selectAllLayer()
-            # applyLockingProtectAll(True)
-            # applyLockingProtectAll(False)
-            # showOnly()
+            toSmartObject()
+            selectAllLayer()
+            applyLockingProtectAll(True)
+            applyLockingProtectAll(False)
+            showOnly()
             
-            # # newLayer = ps.active_document.artLayers.add()
-            # # newLayer.name="--ACTIVE--"
-            # # ps.active_document.activeLayer = ps.active_document.artLayers.getByName("--ACTIVE--")
+ 
             # toSmartObject()
             # rasterizeLayer()
             # #mergeNew()   
+
+            selectLayerNameMain()
+            toSmartObject()
+            if isSRGB:
+                converToSRGB()          
             
-            # #delHideLayer()
-            # #selectNoneLayer()
-            # #selectLayerNameMain()
-            # #toSmartObject()
-            # if isSRGB:
-            #     converToSRGB()          
+            bg =  ps.app.activeDocument.artLayers.add()
+            bg.name = "BG"
+            newBackground()
             
             
-            
-            
-            #delHideLayer()
 
             #canvas resolution
             # doc_height = ps.active_document.height
