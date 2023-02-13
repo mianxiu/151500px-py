@@ -205,17 +205,20 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
                 """
                 ps.app.doJavaScript(jsx)
-            
-            if actWidth >= cropBaseSize and actHeight >= cropBaseSize: 
-                cropToSquare("a")
-                ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
-
-            elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
-                cropToSquare("a")
-                ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)     
+                
+            if abs(actWidth-actHeight) <= 2:
+                return
             else:
-                cropToSquare("b")
-                ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
+                if actWidth >= cropBaseSize and actHeight >= cropBaseSize: 
+                    cropToSquare("a")
+                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
+
+                elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
+                    cropToSquare("a")
+                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)     
+                else:
+                    cropToSquare("b")
+                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
                 
             # Make sure to set the ruler units prior to creating the document.
             ps.app.preferences.rulerUnits = start_ruler_units
