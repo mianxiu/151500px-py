@@ -10,9 +10,9 @@ from tempfile import mkdtemp
 # Import local modules
 from photoshop import Session
 
-def exportFile(isSRGB=True,isCompress=True,filePath=''):
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True):
 
-    file_path = filePath
+    PSBFilePath = filePath
 
     cropBaseSize = 1500
     paddingSize = 10
@@ -25,7 +25,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
             ps.app.executeAction(a,descriptor)
 
 
-    with Session(file_path, action="open") as ps:
+    with Session(PSBFilePath, action="open") as ps:
 
         try:
             layer_set = ps.active_document.layerSets.getByName("MAIN")
@@ -49,25 +49,25 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
             
             actLayer_bounds = ps.active_document.activeLayer.bounds
             
-            actWidth = actLayer_bounds[2]-actLayer_bounds[0]
-            actHeight = actLayer_bounds[3]-actLayer_bounds[1]
+            artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
+            artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
             
-            ps.echo(ps.active_document.activeLayer.name,"w:",actWidth,"h:",actHeight)
+            ps.echo(ps.active_document.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
             
             
             #
             def cropToSquare(type):
                 
-                if actWidth>actHeight:
+                if artLayerWidth>artLayerHeight:
                     
                     leftPadding = paddingSize
-                    topPadding = ((actWidth+2*paddingSize) - actHeight)/2
+                    topPadding = ((artLayerWidth+2*paddingSize) - artLayerHeight)/2
 
                     ps.echo("horizontal leftPadding",leftPadding,"topPadding",topPadding)
                     
-                elif actWidth < actHeight:
+                elif artLayerWidth < artLayerHeight:
                     
-                    leftPadding = ((actHeight+2*paddingSize) - actWidth)/2
+                    leftPadding = ((artLayerHeight+2*paddingSize) - artLayerWidth)/2
                     topPadding = paddingSize
 
                     ps.echo("vertical leftPadding",leftPadding,"topPadding",topPadding)
@@ -89,8 +89,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 if type=="b":
                     ps.echo("cropType:b",actLayer_bounds)
                     # if object bound size limit cropsize                
-                    leftMargin = (cropBaseSize-actWidth)/2
-                    topMargin = (cropBaseSize-actHeight)/2
+                    leftMargin = (cropBaseSize-artLayerWidth)/2
+                    topMargin = (cropBaseSize-artLayerHeight)/2
                     
                     left = actLayer_bounds[0]-leftMargin
                     top = actLayer_bounds[1]-topMargin
@@ -205,28 +205,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
                 executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
                 """
                 ps.app.doJavaScript(jsx)
-                
-            if abs(actWidth-actHeight) <= 2:
-                return
-            else:
-                if actWidth >= cropBaseSize and actHeight >= cropBaseSize: 
-                    cropToSquare("a")
-                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," >",cropBaseSize)
-
-                elif actWidth >= cropBaseSize or actHeight >= cropBaseSize:
-                    cropToSquare("a")
-                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," ~~>",cropBaseSize)     
-                else:
-                    cropToSquare("b")
-                    ps.echo("artlayer width:",actWidth, "and height:",actHeight," <<<",cropBaseSize)
-                
-            # Make sure to set the ruler units prior to creating the document.
-            ps.app.preferences.rulerUnits = start_ruler_units
-  
-            # select all layer
-
             
-
+            
             
             #need use layer bounds
 
@@ -246,18 +226,39 @@ def exportFile(isSRGB=True,isCompress=True,filePath=''):
             if isSRGB:
                 converToSRGB()          
             
+            
+            # document size
+            doc = ps.app.activeDocument
+            canvasWidth = doc.width
+            canvasHeight = doc.height
+            ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight)
+            
+            if abs(canvasWidth-canvasHeight) <= 2 :
+                ps.echo("Is detail file",artLayerWidth,artLayerHeight)
+                doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                return
+            else:
+                if artLayerWidth >= cropBaseSize and artLayerHeight >= cropBaseSize: 
+                    cropToSquare("a")
+                    ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," >",cropBaseSize)
+
+                elif artLayerWidth >= cropBaseSize or artLayerHeight >= cropBaseSize:
+                    cropToSquare("a")
+                    ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," ~~>",cropBaseSize)     
+                else:
+                    cropToSquare("b")
+                    ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," <<<",cropBaseSize)
+                    
+                doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+            # Make sure to set the ruler units prior to creating the document.
+            ps.app.preferences.rulerUnits = start_ruler_units
+  
+            # create BG
             bg =  ps.app.activeDocument.artLayers.add()
             bg.name = "BG"
             newBackground()
             
-            
-
-            #canvas resolution
-            # doc_height = ps.active_document.height
-            # doc_width = ps.active_document.width
-            
-        
-    
+          
             ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
             
             

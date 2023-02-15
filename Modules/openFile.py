@@ -20,7 +20,7 @@ import sys,os,re
 import convertTo
 
 
-RootPath = ''
+SelectFolderPath = ''
 RootFilePath =''
 exportDirPathList = []
 exportFilePathList = []
@@ -36,7 +36,7 @@ def createFolder(pathOrPathList):
     def create(path):
         if pathOrPathList !='':
             print("create Folder done",path)
-            os.makedirs(os.path.join(path),exist_ok=True)
+            os.makedirs(os.path.join(path,"TIFF"),exist_ok=True)
     
     # print("create Folder:",pathOrPathList)
     
@@ -53,8 +53,8 @@ def getFiles(path):
         if path != '':
             for filePath in os.listdir(path):
                 if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
-                    exportDirPath = os.path.join(path, filePath)
-                    exportDirPathList.append(exportDirPath)
+                    exportDirPathList.append(os.path.join(path, exportDirName))
+                    exportFilePathList.append(os.path.join(path, filePath))
                     #RootFilePath = exportDirPathList
                     #print('+++++',os.path.join(path, filePath))
 
@@ -78,7 +78,7 @@ def getFilesTraverse(path):
                 for fileName in files:
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
                         
-                        r = f"{RootPath}.{exportDirName}"
+                        r = f"{SelectFolderPath}.{exportDirName}"
                         hasFileDirPath = re.search(r,root)
                                         
                         # don't traverse export dir
@@ -86,7 +86,7 @@ def getFilesTraverse(path):
                             
                             print('^^^',root,fileName,hasFileDirPath,r)
                             
-                            exportDirPathCache = root.replace(path,os.path.join(RootPath,exportDirName))
+                            exportDirPathCache = root.replace(path,os.path.join(SelectFolderPath,exportDirName))
                             exportDirPathList.append(exportDirPathCache)
                             
                             
@@ -97,24 +97,24 @@ def getFilesTraverse(path):
 
 
 def showFolderDialog(traverse:bool):
-        global RootPath
+        global SelectFolderPath
         if traverse == True:
-            RootPath = QFileDialog.getExistingDirectory()
-            print('___',RootPath)
-            getFilesTraverse(RootPath)
+            SelectFolderPath = QFileDialog.getExistingDirectory()
+            print('___',SelectFolderPath)
+            getFilesTraverse(SelectFolderPath)
         else:
-            RootPath = QFileDialog.getExistingDirectory()
-            print('___',RootPath)
-            getFiles(RootPath)
+            SelectFolderPath = QFileDialog.getExistingDirectory()
+            print('___',SelectFolderPath)
+            getFiles(SelectFolderPath)
         
         
 def showFilesDialog():  
         # use global key to change var 
-        global RootPath,RootFilePath
+        global SelectFolderPath,RootFilePath
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
-        RootPath = list(map(lambda s:os.path.split(s)[0],r[0]))
+        SelectFolderPath = list(map(lambda s:os.path.split(s)[0],r[0]))
         RootFilePath= list(map(lambda s:os.path.split(s)[1],r[0]))
-        print ("$$$",RootPath,'~~',RootFilePath)
+        print ("Select Folder Path: ",SelectFolderPath,'Has Files: ',RootFilePath)
 
 class Color(QWidget):
 
@@ -205,16 +205,17 @@ class MainWindow(QMainWindow):
                 exportFilePathList = []
             else:
                 print("Traverse:",False)
-                print(RootPath)
-                createFolder(RootPath)
-                
-                print("-_-_-_",RootFilePath)
+                print("Root Path: ",exportDirPathList)
+                createFolder(exportDirPathList)              
+                print("File Name Lists: ",RootFilePath)
                 for i in range(len(RootFilePath)):
-                    convertTo.exportFile(True,True,os.path.join(RootPath[i],RootFilePath[i]))
+                    file_path = os.path.join(SelectFolderPath[i],RootFilePath[i])
+                    export_path = os.path.join(SelectFolderPath[i],exportDirName)
+                    convertTo.exportFile(True,True,file_path)
                     
                 exportDirPathList = []
                 exportFilePathList = []
-            #convertTo.exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+     
         
         
         compressBtn = QPushButton("😨 Compress Export")
