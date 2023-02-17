@@ -231,11 +231,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             doc = ps.app.activeDocument
             canvasWidth = doc.width
             canvasHeight = doc.height
-            ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight)
+            ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
             
-            if abs(canvasWidth-canvasHeight) <= 2 :
+            
+            if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) and abs(canvasWidth-canvasHeight) <= 2 :
                 ps.echo("Is detail file",artLayerWidth,artLayerHeight)
                 doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                
+                ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight)
+
                 return
             else:
                 if artLayerWidth >= cropBaseSize and artLayerHeight >= cropBaseSize: 
