@@ -1,5 +1,4 @@
 import photoshop.api as ps
-
 app = ps.Application()
 
 def rasterizeLayer():

@@ -194,22 +194,11 @@ class MainWindow(QMainWindow):
         
         def compress():
             global exportDirPathList,exportFilePathList
-            # if traverseBtn.isChecked():
-            #     #print("Traverse:",True)
-            #     createFolder(exportDirPathList)
-            #     #for i in exportFilePathList:
-            #         #convertTo.exportFile(True,True,i)
-            #     exportDirPathList = []
-            #     exportFilePathList = []
-            # else:
-                #print("Traverse:",False)
-                #print("Root Path: ",exportDirPathList)
+
             createFolder(exportDirPathList)
                         
             print("File Name Lists: ",exportFilePathList)
             for i in range(len(exportFilePathList)):
-                #file_path = os.path.join(SelectFolderPath[i],RootFilePath[i])
-                export_path = os.path.join(exportDirPathList[i])
                 convertTo.exportFile(True,True,exportFilePathList[i],exportDirPathList[i])
                 
             exportDirPathList = []
