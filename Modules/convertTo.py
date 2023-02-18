@@ -23,7 +23,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             descriptor = ps.ActionDescriptor
             # to smartobject
             a = ps.app.stringIDToTypeID("newPlacedLayer")
-            b =ps.app.stringIDToTypeID("placedLayerConvertToLayers")
             ps.app.executeAction(a,descriptor)
 
 
@@ -32,8 +31,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
         #layer_set
 
         def compress():
-            
-            psActionScript.selectNoneLayer()
+            psActionScript.unLockAllLayerExceptBG()
+            #psActionScript.selectNoneLayer()
             #select active layer
             #print(layer_set.typename)
             #ps.active_document.activeLayer = layer_set  
@@ -113,7 +112,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             #need use layer bounds
             # to smartobject in line 45
             
-            psActionScript.unLockAllLayerExceptBG()
+            #psActionScript.unLockAllLayerExceptBG()
             psActionScript.showOnly()       
             psActionScript.selectAllLayer()
             
