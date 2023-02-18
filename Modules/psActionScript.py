@@ -51,7 +51,7 @@ def mergeNew():
         var idMrgtwo = charIDToTypeID( "Mrg2" );
         var desc28 = new ActionDescriptor();
 
-        if(app.activeDocument.Layers.length >1){
+        if( app.activeDocument.layers.length > 1){
             executeAction( idMrgtwo, desc28, DialogModes.NO );
         }
         
@@ -87,6 +87,74 @@ def delHideLayer():
         desc228.putReference( idnull, ref1 );
         app.executeAction( idDlt, desc228 );
 
+def delBackgroundLayer():
+    jsx=r"""
+        function jsx(){
+            doc = app.activeDocument
+            layers=doc.layers
+
+
+            if(layers[layers.length-1].isBackgroundLayer){
+            
+                l = doc.artLayers.add()
+                l.name="MAIN"
+                doc.activeLayer = layers[layers.length-1]
+
+                var desc1 = new ActionDescriptor();
+                var ref1 = new ActionReference();
+                ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                desc1.putReference( charIDToTypeID( "null" ), ref1 );
+                var list1 = new ActionList();
+                list1.putInteger( 1 );
+                desc1.putList( charIDToTypeID( "LyrI" ), list1 );
+                executeAction( charIDToTypeID( "Dlt " ), desc1, DialogModes.NO );
+
+                }
+
+        }
+
+        app.activeDocument.suspendHistory ("DeleteBG", "jsx()")
+    """
+    app.doJavaScript(jsx)
+
+def unLockAllLayerExceptBG():
+    jsx=r"""
+        function jsx(){
+            var desc1 = new ActionDescriptor();
+            var ref1 = new ActionReference();
+            ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+            desc1.putReference( charIDToTypeID( "null" ), ref1 );
+            executeAction( stringIDToTypeID( "selectAllLayers" ), desc1, DialogModes.NO );
+            
+            var desc2 = new ActionDescriptor();
+            var ref2 = new ActionReference();
+            ref2.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+            desc2.putReference( charIDToTypeID( "null" ), ref2 );
+            var desc3 = new ActionDescriptor();
+            desc3.putBoolean( stringIDToTypeID( "protectAll" ), true );
+            desc2.putObject( stringIDToTypeID( "layerLocking" ), stringIDToTypeID( "layerLocking" ), desc3 );
+            executeAction( stringIDToTypeID( "applyLocking" ), desc2, DialogModes.NO );
+            
+            var desc4 = new ActionDescriptor();
+            var ref3 = new ActionReference();
+            ref3.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+            desc4.putReference( charIDToTypeID( "null" ), ref3 );
+            var desc5 = new ActionDescriptor();
+            desc5.putBoolean( stringIDToTypeID( "protectNone" ), true );
+            desc4.putObject( stringIDToTypeID( "layerLocking" ), stringIDToTypeID( "layerLocking" ), desc5 );
+            executeAction( stringIDToTypeID( "applyLocking" ), desc4, DialogModes.NO );
+            
+            var desc6 = new ActionDescriptor();
+            var ref4 = new ActionReference();
+            ref4.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+            desc6.putReference( charIDToTypeID( "null" ), ref4 );
+            executeAction( stringIDToTypeID( "selectNoLayers" ), desc6, DialogModes.NO );
+        }
+
+        app.activeDocument.suspendHistory ("UnLockAllLayer(excpet BG)", "jsx()")
+    """
+    app.doJavaScript(jsx)
+
 def selectLayerNameMain():
     desc1 =ps.ActionDescriptor();
     ref1 =ps.ActionReference();
@@ -100,14 +168,30 @@ def selectLayerNameMain():
 
 def newBackground():
     jsx=r"""
-        var desc1 = new ActionDescriptor();
-        var ref1 = new ActionReference();
-        ref1.putClass( charIDToTypeID( "BckL" ) );
-        desc1.putReference( charIDToTypeID( "null" ), ref1 );
-        var ref2 = new ActionReference();
-        ref2.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
-        desc1.putReference( charIDToTypeID( "Usng" ), ref2 );
-        executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
+        function jsx(){
+            doc = app.activeDocument
+            layers=doc.layers
+
+            if(!layers[layers.length-1].isBackgroundLayer){
+
+                l = doc.artLayers.add()
+                l.name="--BG--"
+
+                var desc1 = new ActionDescriptor();
+                var ref1 = new ActionReference();
+                ref1.putClass( charIDToTypeID( "BckL" ) );
+                desc1.putReference( charIDToTypeID( "null" ), ref1 );
+                var ref2 = new ActionReference();
+                ref2.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                desc1.putReference( charIDToTypeID( "Usng" ), ref2 );
+                executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
+
+            }
+
+        }
+
+        app.activeDocument.suspendHistory ("CreateBG", "jsx()")
     """
     app.doJavaScript(jsx)
+
 

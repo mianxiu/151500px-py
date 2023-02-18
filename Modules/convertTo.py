@@ -1,15 +1,16 @@
-"""Add slate information dynamically."""
 
 # Import built-in modules
 from datetime import datetime
 import os,time
-from tempfile import mkdtemp
 import psActionScript
 
 # Import third-party modules
 
 # Import local modules
 from photoshop import Session
+
+MAIN = "MAIN"
+CONVERT = "CONVERT"
 
 def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True):
 
@@ -35,11 +36,19 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             psActionScript.selectNoneLayer()
             #select active layer
             #print(layer_set.typename)
-            #ps.active_document.activeLayer = layer_set 
+            #ps.active_document.activeLayer = layer_set  
             psActionScript.selectLayerNameMain()
-                
+            psActionScript.delBackgroundLayer()
+            
             ps.echo("Has MAIN")
             
+            # layers = ps.active_document.layers
+            # if layers[len(layers)-1].isBackgroundLayer:
+
+            #     print("IS CONVERT")
+            #     return
+
+
             # Start up Photoshop application and set units to px
             start_ruler_units = ps.app.preferences.rulerUnits
             ps.app.preferences.rulerUnits = ps.Units.Pixels
@@ -104,9 +113,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             #need use layer bounds
             # to smartobject in line 45
             
-            psActionScript.selectAllLayer()
-            psActionScript.applyLockingProtectAll(True)
-            psActionScript.applyLockingProtectAll(False)
+            psActionScript.unLockAllLayerExceptBG()
             psActionScript.showOnly()       
             psActionScript.selectAllLayer()
             
@@ -122,8 +129,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 psActionScript.converToSRGB()
 
             toSmartObject()
+
+            psActionScript.selectLayerNameMain()
             
-            # document size
+            # Crop Documents
             doc = ps.app.activeDocument
             canvasWidth = doc.width
             canvasHeight = doc.height
@@ -154,33 +163,34 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             ps.app.preferences.rulerUnits = start_ruler_units
   
             # create BG
-            bg =  ps.app.activeDocument.artLayers.add()
-            bg.name = "BG"
             psActionScript.newBackground()
             
           
             ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
             ps.echo("Convert Done")
+
+            # # SaveAs to TIFF
+            # tiffOption = ps.TiffSaveOptions(layers=True)
+            # tiffPath = os.path.join(exportPath,ps.active_document.name)
+            # ps.active_document.saveAs(tiffPath,tiffOption,asCopy=True)
+            # print("SaveAs TIFF: ",tiffPath)
             
-            
-            return
 
         # Find MAIN
         try:
-            layer_set = ps.active_document.artLayers.getByName("MAIN")
+            layer_set = ps.active_document.artLayers.getByName(MAIN)
             #
         except:
             try:
-                layer_set = ps.active_document.layerSets.getByName("MAIN")
+                layer_set = ps.active_document.layerSets.getByName(MAIN)
             except:
                 ps.echo(ps.active_document.name,"NO MAIN ERROR")
             else:
-                compress()
-                
+                compress()             
         else:
             compress()
             
-          
+
       
 #exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
     

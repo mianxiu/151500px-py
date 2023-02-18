@@ -11,3 +11,6 @@ when terminal like this `Administrator in H:\151500px-py via 🐍 v3.9.13 (15150
 pip install photoshop_python_api
 ```
 vscode need run as admin for this to write file?
+
+
+[parse action descriptor code](https://javieraroche.github.io/parse-action-descriptor-code/)
