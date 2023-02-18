@@ -15,7 +15,6 @@ Website: zetcode.com
 from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
 from PySide6.QtGui import QPalette,QColor
-from pathlib import Path
 import sys,os,re
 import convertTo
 
@@ -56,7 +55,7 @@ def getFiles(path):
                     exportDirPathList.append(os.path.join(path, exportDirName))
                     exportFilePathList.append(os.path.join(path, filePath))
                     #RootFilePath = exportDirPathList
-                    #print('+++++',os.path.join(path, filePath))
+                    print('GetFiles(exportFilePathList)',os.path.join(path, filePath))
 
 def getFilesTraverse(path):
         #print(path)
@@ -79,42 +78,41 @@ def getFilesTraverse(path):
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
                         
                         r = f"{SelectFolderPath}.{exportDirName}"
-                        hasFileDirPath = re.search(r,root)
+                        isHasFileDirPath = re.search(r,root)
                                         
                         # don't traverse export dir
-                        if hasFileDirPath is None: 
+                        if isHasFileDirPath is None: 
                             
-                            print('^^^',root,fileName,hasFileDirPath,r)
+                            print('ROOT: ',root,"FileName: ",fileName,"Is Has File Dir Path: ",isHasFileDirPath)
                             
                             exportDirPathCache = root.replace(path,os.path.join(SelectFolderPath,exportDirName))
-                            exportDirPathList.append(exportDirPathCache)
-                            
-                            
+                            exportDirPathList.append(exportDirPathCache)    
                             #print('replace: ',exportDirPathCache)
                             exportFilePathList.append(os.path.join(root,fileName))
                         else:
-                            print('//////',root,fileName,hasFileDirPath,r)
+                            print('//////',root,fileName,isHasFileDirPath,r)
 
 
 def showFolderDialog(traverse:bool):
         global SelectFolderPath
         if traverse == True:
             SelectFolderPath = QFileDialog.getExistingDirectory()
-            print('___',SelectFolderPath)
+            print('SelectFolder(Traverse): ',SelectFolderPath)
             getFilesTraverse(SelectFolderPath)
         else:
             SelectFolderPath = QFileDialog.getExistingDirectory()
-            print('___',SelectFolderPath)
+            print('SelectFolder: ',SelectFolderPath)
             getFiles(SelectFolderPath)
         
         
 def showFilesDialog():  
         # use global key to change var 
-        global SelectFolderPath,RootFilePath
+        global exportDirPathList,exportFilePathList
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
-        SelectFolderPath = list(map(lambda s:os.path.split(s)[0],r[0]))
-        RootFilePath= list(map(lambda s:os.path.split(s)[1],r[0]))
-        print ("Select Folder Path: ",SelectFolderPath,'Has Files: ',RootFilePath)
+        print("r:",r)
+        exportDirPathList = list(map(lambda s:os.path.join(os.path.split(s)[0],exportDirName),r[0]))
+        exportFilePathList= list(r[0])
+        print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
 
 class Color(QWidget):
 
@@ -146,7 +144,7 @@ class MainWindow(QMainWindow):
             # output log
             listText.setText('\n'.join(exportDirPathList))
             listText.setMinimumHeight(listText.height()*len(exportDirPathList))
-            print(listText.height(),len(exportDirPathList))
+            print("LogsWindow:",listText.height(),len(exportDirPathList))
                 
         folderBtn.clicked.connect(FolderBtn)
         
@@ -196,25 +194,26 @@ class MainWindow(QMainWindow):
         
         def compress():
             global exportDirPathList,exportFilePathList
-            if traverseBtn.isChecked():
-                print("Traverse:",True)
-                createFolder(exportDirPathList)
-                #for i in exportFilePathList:
-                    #convertTo.exportFile(True,True,i)
-                exportDirPathList = []
-                exportFilePathList = []
-            else:
-                print("Traverse:",False)
-                print("Root Path: ",exportDirPathList)
-                createFolder(exportDirPathList)              
-                print("File Name Lists: ",RootFilePath)
-                for i in range(len(RootFilePath)):
-                    file_path = os.path.join(SelectFolderPath[i],RootFilePath[i])
-                    export_path = os.path.join(SelectFolderPath[i],exportDirName)
-                    convertTo.exportFile(True,True,file_path)
-                    
-                exportDirPathList = []
-                exportFilePathList = []
+            # if traverseBtn.isChecked():
+            #     #print("Traverse:",True)
+            #     createFolder(exportDirPathList)
+            #     #for i in exportFilePathList:
+            #         #convertTo.exportFile(True,True,i)
+            #     exportDirPathList = []
+            #     exportFilePathList = []
+            # else:
+                #print("Traverse:",False)
+                #print("Root Path: ",exportDirPathList)
+            createFolder(exportDirPathList)
+                        
+            print("File Name Lists: ",exportFilePathList)
+            for i in range(len(exportFilePathList)):
+                #file_path = os.path.join(SelectFolderPath[i],RootFilePath[i])
+                export_path = os.path.join(exportDirPathList[i],exportDirName)
+                convertTo.exportFile(True,True,exportFilePathList[i])
+                
+            exportDirPathList = []
+            exportFilePathList = []
      
         
         
