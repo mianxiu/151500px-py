@@ -167,14 +167,25 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
           
             ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
-            ps.echo("Convert Done")
-
-            # # SaveAs to TIFF
-            # tiffOption = ps.TiffSaveOptions(layers=True)
-            # tiffPath = os.path.join(exportPath,ps.active_document.name)
-            # ps.active_document.saveAs(tiffPath,tiffOption,asCopy=True)
-            # print("SaveAs TIFF: ",tiffPath)
             
+
+
+
+            # SaveAs to TIFF & JPG
+            tiffOption = ps.TiffSaveOptions()
+            tiffOption.layers=True
+            
+            def savePath(folder=""):
+                return os.path.splitext(os.path.join(exportPath,folder,ps.active_document.name))
+                
+            ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
+
+            jpegOption = ps.JPEGSaveOptions(quality=12)
+            ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
+            
+            print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
+
+            ps.echo("Convert Done")
 
         # Find MAIN
         try:
