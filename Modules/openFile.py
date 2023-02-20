@@ -12,11 +12,12 @@ Author: Jan Bodnar
 Website: zetcode.com
 """
 
-from PySide6.QtWidgets import (QMainWindow, QTextEdit,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,
+from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
-from PySide6.QtGui import QPalette,QColor
+from PySide6.QtGui import QPalette,QColor,QPixmap
 import sys,os,re
 import convertTo
+import rc_resources
 
 
 SelectFolderPath = ''
@@ -104,7 +105,7 @@ def showFolderDialog(traverse:bool):
             print('SelectFolder: ',SelectFolderPath)
             getFiles(SelectFolderPath)
         
-        
+
 def showFilesDialog():  
         # use global key to change var 
         global exportDirPathList,exportFilePathList
@@ -113,7 +114,16 @@ def showFilesDialog():
         exportDirPathList = list(map(lambda s:os.path.join(os.path.split(s)[0],exportDirName),r[0]))
         exportFilePathList= list(r[0])
         print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
-
+        
+def getJpg2zipFromPathList(filePathList):
+    if len(filePathList) > 0:
+    
+        return
+    
+def clearExportPathList():
+    global exportDirPathList,exportFilePathList
+    exportDirPathList = []
+    exportFilePathList = []
 class Color(QWidget):
 
     def __init__(self, color):
@@ -131,33 +141,64 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("151500PX-Export")
         
-        folderBtn = QPushButton("选取文件夹")
+        folderBtn = QPushButton("📂 选取文件夹")
         traverseBtn = QCheckBox("⚠️包含子文件夹")
+        
+        tipBtn = QPushButton("🔔文件结构提示")
+        
+        def openTip():
+            dlg = QDialog()
+            labelImg = QLabel()
+            labelImg.setPixmap(QPixmap(":/tip"))
+            labelImg.setMinimumSize(500,500)
+            l = QVBoxLayout()
+           
+            l.addWidget(labelImg)
+            
+            dlg.setLayout(l)
+            dlg.setWindowTitle("PSD文件图层结构")
+            dlg.exec()
+            return
+        
+        tipBtn.clicked.connect(openTip)
+        
+        layout1 = QHBoxLayout()
+        layout1.addWidget(traverseBtn)
+        layout1.addWidget(tipBtn)
+        
+        
+        
 
         def FolderBtn():
+            clearExportPathList()
             if traverseBtn.isChecked():
                 print("Traverse:",True)
-                showFolderDialog(True)
+                showFolderDialog(True)           
             else:
                 print("Traverse:",False)
                 showFolderDialog(False)
+            
+            listPsd.clear()
+            listPsd.insertItems(len(exportFilePathList),exportFilePathList)  
             # output log
-            listText.setText('\n'.join(exportDirPathList))
-            listText.setMinimumHeight(listText.height()*len(exportDirPathList))
-            print("LogsWindow:",listText.height(),len(exportDirPathList))
-                
+   
+            print("LogsWindow:",listPsd.height(),len(exportDirPathList))
+        
+        def FileBtn():
+            clearExportPathList()
+            showFilesDialog()
+            listPsd.clear()
+            listPsd.insertItems(len(exportFilePathList),exportFilePathList) 
+            
         folderBtn.clicked.connect(FolderBtn)
         
-        fileBtn = QPushButton("选PSB/PSD/TIFF文件")
-        fileBtn.clicked.connect(showFilesDialog)
+        getFileBtn = QPushButton("🅿️ 选PSB/PSD/TIFF文件")
+        getFileBtn.clicked.connect(FileBtn)
         
-        listText = QLabel("--输出记录--")
-        listText.setMinimumWidth(300)
+        listPsd = QListWidget()
+        #listPsd.setSelectionMode(QListWidget.MultiSelection)
+        
         #listText.setStyleSheet("border: 1px solid black")
-    
-        listTextScroll = QScrollArea()
-        listTextScroll.setMaximumHeight(60)
-        listTextScroll.setWidget(listText)
         # listText.setMaximumHeight(50)
         
         clipWidthLabel = QLabel('W')
@@ -192,51 +233,83 @@ class MainWindow(QMainWindow):
         
         
         
+        
         def compress():
             global exportDirPathList,exportFilePathList
 
             createFolder(exportDirPathList)
-                        
+            os.startfile(exportDirPathList[0])
             print("File Name Lists: ",exportFilePathList)
-            for i in range(len(exportFilePathList)):
-                convertTo.exportFile(True,True,exportFilePathList[i],exportDirPathList[i])
-                
-            exportDirPathList = []
-            exportFilePathList = []
-     
+            
+            
+            listLength = len(exportFilePathList)
+            
+            if unCompressBtn.isChecked(): 
+                for i in range(listLength):
+                    convertTo.exportFile(True,False,exportFilePathList[i],exportDirPathList[i])
+            else:
+                for i in range(listLength):
+                    convertTo.exportFile(True,True,exportFilePathList[i],exportDirPathList[i])
+                    
+            
+            if compressJpg2zip.isChecked():
+                return
+
+            
+            clearExportPathList()
         
         
-        compressBtn = QPushButton("😨 Compress Export")
+        compressBtn = QPushButton("😨 导出")
+
         compressBtn.clicked.connect(compress)
         
 
         # add ui
         layout = QVBoxLayout()
-        layout.addWidget(traverseBtn)
+        layout.addLayout(layout1)
         layout.addWidget(folderBtn)    
-        layout.addWidget(fileBtn)
-        layout.addWidget(listTextScroll)
+        layout.addWidget(getFileBtn)
+        layout.addWidget(listPsd)
         
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
         layout2.addWidget(isSharpen)
+        compressJpg2zip = QCheckBox("压缩JPG为ZIP")
+        layout2.addWidget(compressJpg2zip)
         layout2.addWidget(unCompressBtn)
         
         
+
         
         layout3 = QHBoxLayout()
         layout3.addLayout(clipWidth)
         layout3.addLayout(clipHeight)
         layout3.addLayout(paddingNum)
+    
+        
+        
+        
+        
+        saveLabel = QLabel("导出格式")
+        saveLabel.setFixedWidth(50)
+        saveJpg = QCheckBox("JPG")
+        saveJpg.setChecked(True)
+        saveJpg.setFixedWidth(40)
+        saveTiff = QCheckBox("TIFF")
+        saveTiff.setChecked(True)
+        saveTiff.setFixedWidth(50)
+        
+        layout4=QHBoxLayout()
+        layout4.addWidget(saveLabel)
+        layout4.addWidget(saveJpg)
+        layout4.addWidget(saveTiff)
+        layout4.addWidget(compressBtn)
+        
+        
         
         layout.addLayout(layout3)
         layout.addLayout(layout2)
-        
-        
-        layout.addWidget(compressBtn)
-        layout.addWidget(Color('red'))
-        layout.addWidget(Color('green'))
-        layout.addWidget(Color('blue'))
+        layout.addLayout(layout4)
 
         widget = QWidget()
         widget.setLayout(layout)

@@ -120,14 +120,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             # print("Layer Length: ",layersLength)
             # if layersLength>1:psActionScript.mergeNew()     
 
-            psActionScript.mergeNew()
-            psActionScript.rasterizeLayer()
+            if isCompress is True:
+                psActionScript.mergeNew()
+                psActionScript.rasterizeLayer()
+                
             psActionScript.selectLayerNameMain()
 
-            if isSRGB:
-                psActionScript.converToSRGB()
+            if isSRGB:psActionScript.converToSRGB()
 
-            toSmartObject()
+            if isCompress is True: toSmartObject()
 
             psActionScript.selectLayerNameMain()
             
@@ -138,9 +139,16 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
             
             
-            if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) and abs(canvasWidth-canvasHeight) <= 2 :
+            if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) :
                 ps.echo("Is detail file",artLayerWidth,artLayerHeight)
-                doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                if abs(canvasWidth-canvasHeight) <= 2:
+                    doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                else:
+                    # if no square
+                    if abs(canvasWidth) > abs(canvasHeight):
+                        doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
+                    else:
+                        doc.resizeImage((cropBaseSize*canvasWidth)/canvasHeight,cropBaseSize,doc.resolution)
                 
                 ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight)
 
@@ -185,6 +193,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
 
             ps.echo("Convert Done")
+            ps.active_document.close()
 
         # Find MAIN
         try:
