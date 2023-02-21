@@ -162,6 +162,19 @@ def selectLayerNameMain():
     list1.putInteger(1);
     desc1.putList( app.charIDToTypeID( "LyrI" ), list1 );
     app.executeAction( app.charIDToTypeID( "slct" ), desc1 );
+    
+def selectLaySetNameMAIN():
+    jsx=r'''
+        var desc1 = new ActionDescriptor();
+        var ref1 = new ActionReference();
+        ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+        desc1.putReference( charIDToTypeID( "null" ), ref1 );
+        var desc2 = new ActionDescriptor();
+        desc2.putString( charIDToTypeID( "Nm  " ), """MAIN""" );
+        desc1.putObject( charIDToTypeID( "T   " ), charIDToTypeID( "Lyr " ), desc2 );
+        executeAction( charIDToTypeID( "setd" ), desc1, DialogModes.NO );
+    '''
+    app.doJavaScript(jsx)
 
 def newBackground():
     jsx=r"""

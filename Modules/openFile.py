@@ -14,7 +14,7 @@ Website: zetcode.com
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
-from PySide6.QtGui import QPalette,QColor,QPixmap
+from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator
 import sys,os,re
 import convertTo
 import rc_resources
@@ -200,23 +200,22 @@ class MainWindow(QMainWindow):
         
         #listText.setStyleSheet("border: 1px solid black")
         # listText.setMaximumHeight(50)
-        
-        clipWidthLabel = QLabel('W')
+        clipOnlyInt = QIntValidator(1500,10000)
+
+        clipWidthLabel = QLabel('输出宽高')
         clipWidthText = QLineEdit('1500')
-        
-        clipHeightLabel = QLabel('H')
-        clipHeightText = QLineEdit('1500')
-  
+        clipWidthText.setValidator(clipOnlyInt)
+        clipWidthText.setToolTip("范围：1500-10000")
+
+        paddingOnlyInt = QIntValidator(0,200)
         paddingTextLabel = QLabel('Padding')
         paddingText = QLineEdit('10')
+        paddingText.setToolTip("范围：0-200")
+        paddingText.setValidator(paddingOnlyInt)
         
-        clipWidth = QHBoxLayout()
-        clipWidth.addWidget(clipWidthLabel)
-        clipWidth.addWidget(clipWidthText)
-        
-        clipHeight = QHBoxLayout()
-        clipHeight.addWidget(clipHeightLabel)
-        clipHeight.addWidget(clipHeightText)
+        clipWidth_height = QHBoxLayout()
+        clipWidth_height.addWidget(clipWidthLabel)
+        clipWidth_height.addWidget(clipWidthText)
         
         paddingNum =QHBoxLayout()
         paddingNum.addWidget(paddingTextLabel)
@@ -248,7 +247,13 @@ class MainWindow(QMainWindow):
                 # i don't know why need to write 2 events
                 QApplication.processEvents()
 
-                c = convertTo.exportFile(isSRGB.isChecked(),unCompressBtn.isChecked(),exportFilePathList[i],exportDirPathList[i])
+                c = convertTo.exportFile(isSRGB.isChecked(),
+                unCompressBtn.isChecked(),
+                exportFilePathList[i],
+                exportDirPathList[i],
+                cropBaseSize=int(clipWidthText.text()),
+                paddingSize=int(paddingText.text())
+                )
 
                 if c:
                     listPsd.item(i).setText("✅ "+listPsd.item(i).text())
@@ -284,12 +289,8 @@ class MainWindow(QMainWindow):
         layout2.addWidget(compressJpg2zip)
         layout2.addWidget(unCompressBtn)
         
-        
-
-        
         layout3 = QHBoxLayout()
-        layout3.addLayout(clipWidth)
-        layout3.addLayout(clipHeight)
+        layout3.addLayout(clipWidth_height)
         layout3.addLayout(paddingNum)
     
         

@@ -12,12 +12,14 @@ from photoshop import Session
 MAIN = "MAIN"
 CONVERT = "CONVERT"
 
-def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True):
+
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10):
 
     PSBFilePath = filePath
 
-    cropBaseSize = 1500
-    paddingSize = 10
+    if cropBaseSize<1500 or cropBaseSize>10000: cropBaseSize = 1500
+
+    if paddingSize<0 or paddingSize>200: paddingSize = 10
 
     def toSmartObject():
             descriptor = ps.ActionDescriptor
@@ -32,12 +34,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
         def compress():
             psActionScript.unLockAllLayerExceptBG()
-            #psActionScript.selectNoneLayer()
-            #select active layer
-            #print(layer_set.typename)
-            #ps.active_document.activeLayer = layer_set  
+
             psActionScript.selectLayerNameMain()
             psActionScript.delBackgroundLayer()
+            psActionScript.selectLayerNameMain()
             
             ps.echo("Has MAIN")
             
@@ -194,17 +194,19 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
 
             ps.echo("Convert Done")
+            
             ps.active_document.close()
 
             
 
         # Find MAIN
         try:
-            layer_set = ps.active_document.artLayers.getByName(MAIN)
+            ps.active_document.artLayers.getByName(MAIN)
             #
         except:
+            
             try:
-                layer_set = ps.active_document.layerSets.getByName(MAIN)
+                ps.active_document.layerSets.getByName(MAIN)
             except:
                 ps.echo(ps.active_document.name,"NO MAIN ERROR")
                 ps.active_document.close()
