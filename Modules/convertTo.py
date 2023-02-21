@@ -1,7 +1,7 @@
 
 # Import built-in modules
 from datetime import datetime
-import os,time
+import os,zipfile
 import psActionScript
 
 # Import third-party modules
@@ -12,6 +12,15 @@ from photoshop import Session
 MAIN = "MAIN"
 CONVERT = "CONVERT"
 
+EXPORT_JPG_FILE_PATH = []
+
+def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
+    dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
+    dirName = os.path.split(dir)[1]
+    with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w") as archive:
+        for i in range(len(jpgPathList)):
+            archive.write(jpgPathList[i],os.path.basename(jpgPathList[i]))
+    print("exportJpg2File Done：",dir)
 
 def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10):
 
@@ -192,7 +201,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
             
             print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
-
+            
+            global EXPORT_JPG_FILE_PATH
+            EXPORT_JPG_FILE_PATH.append(savePath()[0]+".jpg")
+            
             ps.echo("Convert Done")
             
             ps.active_document.close()
@@ -215,7 +227,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 compress()             
         else:
             compress()
-            
+        
+        print(EXPORT_JPG_FILE_PATH)
         return True
 
 

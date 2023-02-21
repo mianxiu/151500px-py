@@ -14,7 +14,7 @@ Website: zetcode.com
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox)
-from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator,QIcon
+from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator,QIcon,QFont
 from PySide6.QtCore import QTemporaryDir,QFile
 import sys,os,re
 import convertTo
@@ -66,16 +66,6 @@ def getFilesTraverse(path):
         RootFilePath = list(())
         if path != '':
             for root,subDir, files in os.walk(path,topdown=False):
-                
-                # print("@@@",root,subDir)   
-                # for dir in subDir:
-                #     exportDirPath = os.path.join(root.replace(RootPath,os.path.join(RootPath,exportDirName)),dir)
-                #     exportDirPathList.append(exportDirPath)
-                #     #RootFilePath = exportDirPathList
-                #     #print('+++++Traverse',exportDirPath)
-                #     #print(RootFilePath)
-                    
-                #
                 
                 for fileName in files:
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
@@ -161,10 +151,13 @@ class MainWindow(QMainWindow):
                 psActionScript.loadAtnFile(p)
 
         def loadPhotoshopAtn():
+            font = QFont()
+            font.setPixelSize(12)
             atnDlg = QMessageBox()
-            
-            atnDlg.setWindowTitle("写入动作")
-            atnDlg.setText("📝 写入初始化MAIN动作（PS内打开动作面板）？")
+            atnDlg.setWindowIcon(QIcon(":/icon"))
+            atnDlg.setFont(font)
+            atnDlg.setWindowTitle("导入PS动作")
+            atnDlg.setText("导入初始化MAIN动作到PS里（PS内打开动作面板）？")
             atnDlg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
             res = atnDlg.exec()
             if res == QMessageBox.Ok:
@@ -174,8 +167,8 @@ class MainWindow(QMainWindow):
 
 
         
-
-        insertPhotoshopAtnBtn = QPushButton("📝 写入动作")
+        
+        insertPhotoshopAtnBtn = QPushButton("📝 导入动作")
         insertPhotoshopAtnBtn.setToolTip("写入初始化MAIN动作（PS内打开动作面板）")
         insertPhotoshopAtnBtn.setMaximumWidth(80)
         insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
@@ -208,23 +201,22 @@ class MainWindow(QMainWindow):
         
         
         
-
         def FolderBtn():
             clearExportPathList()
-            if traverseBtn.isChecked():
-                print("Traverse:",True)
-                showFolderDialog(True)           
-            else:
-                print("Traverse:",False)
-                showFolderDialog(False)
-            
+            print("Traverse:",traverseBtn.isChecked())
+            showFolderDialog(traverseBtn.isChecked())
             listPsd.clear()
             listPsd.insertItems(len(exportFilePathList),exportFilePathList)  
             # output log
    
             print("LogsWindow:",listPsd.height(),len(exportDirPathList))
         
-        def FileBtn():
+        # get more files
+        def GetMoreFileBtn():
+            clearExportPathList()
+            showFilesDialog()
+            listPsd.insertItems(len(exportFilePathList),exportFilePathList) 
+        def FileBtn():        
             clearExportPathList()
             showFilesDialog()
             listPsd.clear()
@@ -232,6 +224,10 @@ class MainWindow(QMainWindow):
             
         folderBtn.clicked.connect(FolderBtn)
         
+        
+        getMoreFileBtn = QPushButton("➕")
+        getMoreFileBtn.clicked.connect(GetMoreFileBtn)
+        getMoreFileBtn.setMaximumWidth(24)
         getFileBtn = QPushButton("🅿️ 选PSB/PSD/TIFF文件")
         getFileBtn.clicked.connect(FileBtn)
         
@@ -304,9 +300,9 @@ class MainWindow(QMainWindow):
 
                 
             if compressJpg2zip.isChecked():
-                return
-
-            
+                print(compressJpg2zip.isChecked(),SelectFolderPath)
+                convertTo.exportJpg2Zip()
+                        
             clearExportPathList()
         
         
@@ -316,15 +312,21 @@ class MainWindow(QMainWindow):
         
 
         # add ui
+        
         layout = QVBoxLayout()
         layout.addLayout(layout1)
-        layout.addWidget(folderBtn)    
-        layout.addWidget(getFileBtn)
+        layout.addWidget(folderBtn)
+        
+        fileLayout = QHBoxLayout()
+        fileLayout.addWidget(getFileBtn)
+        fileLayout.addWidget(getMoreFileBtn)
+        layout.addLayout(fileLayout)
         layout.addWidget(listPsd)
         
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
         layout2.addWidget(isSharpen)
+        
         compressJpg2zip = QCheckBox("压缩JPG为ZIP")
         layout2.addWidget(compressJpg2zip)
         layout2.addWidget(unCompressBtn)
@@ -369,6 +371,9 @@ app = QApplication(sys.argv)
 
 window = MainWindow()
 #if the size < current size,is min
+font = QFont()
+font.setPixelSize(12)
+window.setFont(font)
 window.setWindowIcon(QIcon(":/icon"))
 window.resize(200,400)
 window.show()
