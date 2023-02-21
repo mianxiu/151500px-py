@@ -207,4 +207,10 @@ def newBackground():
 
 def loadAtnFile(atnFilePath):
     app = ps.Application()
-    app.load(atnFilePath)
+    try:      
+        app.load(atnFilePath)
+        return
+    except:
+        return
+    else:
+        return

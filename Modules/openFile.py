@@ -12,9 +12,9 @@ Author: Jan Bodnar
 Website: zetcode.com
 """
 
-from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,QDialog,
-        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
-from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator
+from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
+        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox)
+from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator,QIcon
 from PySide6.QtCore import QTemporaryDir,QFile
 import sys,os,re
 import convertTo
@@ -150,13 +150,29 @@ class MainWindow(QMainWindow):
         tipBtn.setMaximumWidth(50)
         
 
-        def loadPhotoshopAtn():
+        
+
+        def insertAtn():
             dir = QTemporaryDir()
             if dir.isValid():
                 p = os.path.join(dir.path(),'20230221.atn')
                 print(p)
                 QFile.copy(":/atn",p)
                 psActionScript.loadAtnFile(p)
+
+        def loadPhotoshopAtn():
+            atnDlg = QMessageBox()
+            
+            atnDlg.setWindowTitle("写入动作")
+            atnDlg.setText("📝 写入初始化MAIN动作（PS内打开动作面板）？")
+            atnDlg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
+            res = atnDlg.exec()
+            if res == QMessageBox.Ok:
+                print(res)
+                insertAtn()
+                
+
+
         
 
         insertPhotoshopAtnBtn = QPushButton("📝 写入动作")
@@ -164,14 +180,15 @@ class MainWindow(QMainWindow):
         insertPhotoshopAtnBtn.setMaximumWidth(80)
         insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
         
+
+
+
         def openTip():
             dlg = QDialog()
             labelImg = QLabel()
             labelImg.setPixmap(QPixmap(":/tip"))
             labelImg.setMinimumSize(500,500)
             l = QVBoxLayout()
-
-            
             l.addWidget(labelImg)
             
             
@@ -352,6 +369,7 @@ app = QApplication(sys.argv)
 
 window = MainWindow()
 #if the size < current size,is min
+window.setWindowIcon(QIcon(":/icon"))
 window.resize(200,400)
 window.show()
 
