@@ -162,7 +162,7 @@ def selectLayerNameMain():
     list1.putInteger(1);
     desc1.putList( app.charIDToTypeID( "LyrI" ), list1 );
     app.executeAction( app.charIDToTypeID( "slct" ), desc1 );
-    
+
 def selectLaySetNameMAIN():
     jsx=r'''
         var desc1 = new ActionDescriptor();
@@ -205,3 +205,6 @@ def newBackground():
     app.doJavaScript(jsx)
 
 
+def loadAtnFile(atnFilePath):
+    app = ps.Application()
+    app.load(atnFilePath)

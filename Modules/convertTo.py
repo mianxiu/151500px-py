@@ -217,6 +217,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             compress()
             
         return True
-      
-#exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
+
+
+
     

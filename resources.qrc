@@ -2,5 +2,6 @@
 <RCC version="1.0">
     <qresource prefix="/">
         <file alias="tip">Assets/tip.png</file>
+        <file alias="atn">Assets/20230221.atn</file>
     </qresource>
 </RCC>

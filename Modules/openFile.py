@@ -15,8 +15,10 @@ Website: zetcode.com
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QScrollArea,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout)
 from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator
+from PySide6.QtCore import QTemporaryDir,QFile
 import sys,os,re
 import convertTo
+import psActionScript
 import rc_resources
 
 
@@ -144,7 +146,23 @@ class MainWindow(QMainWindow):
         folderBtn = QPushButton("📂 选取文件夹")
         traverseBtn = QCheckBox("⚠️包含子文件夹")
         
-        tipBtn = QPushButton("🔔文件结构提示")
+        tipBtn = QPushButton("📘 说明")
+        tipBtn.setMaximumWidth(50)
+        
+
+        def loadPhotoshopAtn():
+            dir = QTemporaryDir()
+            if dir.isValid():
+                p = os.path.join(dir.path(),'20230221.atn')
+                print(p)
+                QFile.copy(":/atn",p)
+                psActionScript.loadAtnFile(p)
+        
+
+        insertPhotoshopAtnBtn = QPushButton("📝 写入动作")
+        insertPhotoshopAtnBtn.setToolTip("写入初始化MAIN动作（PS内打开动作面板）")
+        insertPhotoshopAtnBtn.setMaximumWidth(80)
+        insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
         
         def openTip():
             dlg = QDialog()
@@ -152,8 +170,10 @@ class MainWindow(QMainWindow):
             labelImg.setPixmap(QPixmap(":/tip"))
             labelImg.setMinimumSize(500,500)
             l = QVBoxLayout()
-           
+
+            
             l.addWidget(labelImg)
+            
             
             dlg.setLayout(l)
             dlg.setWindowTitle("PSD文件图层结构")
@@ -164,7 +184,10 @@ class MainWindow(QMainWindow):
         
         layout1 = QHBoxLayout()
         layout1.addWidget(traverseBtn)
+        layout1.addWidget(insertPhotoshopAtnBtn)
         layout1.addWidget(tipBtn)
+        
+        
         
         
         
@@ -205,12 +228,12 @@ class MainWindow(QMainWindow):
         clipWidthLabel = QLabel('输出宽高')
         clipWidthText = QLineEdit('1500')
         clipWidthText.setValidator(clipOnlyInt)
-        clipWidthText.setToolTip("范围：1500-10000")
+        clipWidthText.setToolTip("范围：1500-10000（默认：1500）")
 
         paddingOnlyInt = QIntValidator(0,200)
-        paddingTextLabel = QLabel('Padding')
+        paddingTextLabel = QLabel('内边距')
         paddingText = QLineEdit('10')
-        paddingText.setToolTip("范围：0-200")
+        paddingText.setToolTip("范围：0-200（默认：10）")
         paddingText.setValidator(paddingOnlyInt)
         
         clipWidth_height = QHBoxLayout()
