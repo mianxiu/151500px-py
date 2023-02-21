@@ -113,7 +113,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             # to smartobject in line 45
             
             #psActionScript.unLockAllLayerExceptBG()
-            psActionScript.showOnly()       
+            psActionScript.showOnly()
+            psActionScript.delHideLayer()
             psActionScript.selectAllLayer()
             
             # layersLength = len(ps.active_document.layers)
@@ -195,6 +196,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             ps.echo("Convert Done")
             ps.active_document.close()
 
+            
+
         # Find MAIN
         try:
             layer_set = ps.active_document.artLayers.getByName(MAIN)
@@ -204,12 +207,14 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 layer_set = ps.active_document.layerSets.getByName(MAIN)
             except:
                 ps.echo(ps.active_document.name,"NO MAIN ERROR")
+                ps.active_document.close()
+                return False
             else:
                 compress()             
         else:
             compress()
             
-
+        return True
       
 #exportFile(True,True,r"H:\Github\PSB压缩测试文件\a3.psb")
     

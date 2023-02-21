@@ -75,16 +75,14 @@ def hasFocus():
     app.executeAction( app.stringIDToTypeID( "hostFocusChanged" ), desc1);
     
 def delHideLayer():
-        idDlt =app.charIDToTypeID( "Dlt " );
-        desc228 = ps.ActionDescriptor();
-        idnull =app.charIDToTypeID( "null" );
-        ref1 = ps.ActionReference();
-        idLyr =app.charIDToTypeID( "Lyr " );
-        idOrdn =app.charIDToTypeID( "Ordn" );
-        idhidden = app.stringIDToTypeID( "hidden" );
-        ref1.putEnumerated( idLyr, idOrdn, idhidden );
-        desc228.putReference( idnull, ref1 );
-        app.executeAction( idDlt, desc228 );
+    jsx=r"""
+        var desc1 = new ActionDescriptor();
+        var ref1 = new ActionReference();
+        ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), stringIDToTypeID( "hidden" ) );
+        desc1.putReference( charIDToTypeID( "null" ), ref1 );
+        executeAction( charIDToTypeID( "Dlt " ), desc1, DialogModes.NO );
+    """
+    app.doJavaScript(jsx)
 
 def delBackgroundLayer():
     jsx=r"""

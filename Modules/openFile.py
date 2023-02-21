@@ -243,15 +243,21 @@ class MainWindow(QMainWindow):
             
             
             listLength = len(exportFilePathList)
-            
-            if unCompressBtn.isChecked(): 
-                for i in range(listLength):
-                    convertTo.exportFile(True,False,exportFilePathList[i],exportDirPathList[i])
-            else:
-                for i in range(listLength):
-                    convertTo.exportFile(True,True,exportFilePathList[i],exportDirPathList[i])
-                    
-            
+
+            for i in range(listLength):
+                # i don't know why need to write 2 events
+                QApplication.processEvents()
+
+                c = convertTo.exportFile(isSRGB.isChecked(),unCompressBtn.isChecked(),exportFilePathList[i],exportDirPathList[i])
+
+                if c:
+                    listPsd.item(i).setText("✅ "+listPsd.item(i).text())
+                else:
+                    listPsd.item(i).setText("⛔ "+listPsd.item(i).text())
+
+                QApplication.processEvents()
+
+                
             if compressJpg2zip.isChecked():
                 return
 
