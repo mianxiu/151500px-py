@@ -2,6 +2,9 @@
 <RCC version="1.0">
     <qresource prefix="/">
         <file alias="icon">Assets/icon.ico</file>
+        <file alias="add">Assets/add.ico</file>
+        <file alias="add_2">Assets/add_2.ico</file>
+        <file alias="del">Assets/del.ico</file>
         <file alias="tip">Assets/tip.png</file>
         <file alias="atn">Assets/20230221.atn</file>
     </qresource>

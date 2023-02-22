@@ -13,9 +13,9 @@ Website: zetcode.com
 """
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
-        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox)
-from PySide6.QtGui import QPalette,QColor,QPixmap,QIntValidator,QIcon,QFont
-from PySide6.QtCore import QTemporaryDir,QFile
+        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu)
+from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction,QMouseEvent
+from PySide6.QtCore import QTemporaryDir,QFile,Qt
 import sys,os,re
 import convertTo
 import psActionScript
@@ -138,20 +138,14 @@ def DeduplicationExportPathList():
 
     print("dir len: ",len(exportDirPathList),"file len: ",len(exportFilePathList))
 
-class Color(QWidget):
+class ListWeight(QListWidget):
+    def __init__(self):
+        super().__init__()
 
-    def __init__(self, color):
-        super(Color, self).__init__()
-        self.setAutoFillBackground(True)
-
-        palette = self.palette()
-        palette.setColor(QPalette.Window, QColor(color))
-        self.setPalette(palette)
-        
 class MainWindow(QMainWindow):
 
     def __init__(self):
-        super(MainWindow, self).__init__()
+        super().__init__()
 
         self.setWindowTitle("151500PX-Export")
         
@@ -200,6 +194,7 @@ class MainWindow(QMainWindow):
 
         def openTip():
             dlg = QDialog()
+            dlg.setWindowIcon(QIcon(":/icon"))
             labelImg = QLabel()
             labelImg.setPixmap(QPixmap(":/tip"))
             labelImg.setMinimumSize(500,500)
@@ -208,7 +203,7 @@ class MainWindow(QMainWindow):
             
             
             dlg.setLayout(l)
-            dlg.setWindowTitle("PSD文件图层结构")
+            dlg.setWindowTitle("PSD/PSB/TIFF文件图层结构说明")
             dlg.exec()
             return
         
@@ -247,18 +242,42 @@ class MainWindow(QMainWindow):
         folderBtn.clicked.connect(FolderBtn)
         
         
-        getMoreFileBtn = QPushButton("➕")
+        getMoreFileBtn = QPushButton()
+        getMoreFileBtn.setIcon(QIcon(":/add_2"))
+        getMoreFileBtn.setToolTip("添加更多文件")
+ 
+            
         getMoreFileBtn.clicked.connect(GetMoreFileBtn)
         getMoreFileBtn.setMaximumWidth(24)
         getFileBtn = QPushButton("🅿️ 选PSB/PSD/TIFF文件")
         getFileBtn.clicked.connect(FileBtn)
         
-        deleteSelectionItem = QPushButton("❌")
+
+        def delItems():
+            itemIndexs = listPsd.selectedIndexes()
+            for index in itemIndexs:
+                i = index.row()
+                exportDirPathList.remove(exportDirPathList[i])
+                exportFilePathList.remove(exportFilePathList[i])
+                print(index.row())
+                listPsd.takeItem(i)    
+
+
+        def contextMenuEvent(position):
+            context = QMenu()
+            d = QAction("删除")
+            d.setIcon(QIcon(":/del"))
+            d.triggered.connect(delItems)
+            context.addAction(d)
+            context.exec(listPsd.mapToGlobal(position))
+
         listPsd = QListWidget()
-        #listPsd.setSelectionMode(QListWidget.MultiSelection)
+        listPsd.setSelectionMode(QListWidget.ExtendedSelection)
+        listPsd.setContextMenuPolicy(Qt.CustomContextMenu)
+        listPsd.customContextMenuRequested.connect(contextMenuEvent)
+
         
-        #listText.setStyleSheet("border: 1px solid black")
-        # listText.setMaximumHeight(50)
+        
         clipOnlyInt = QIntValidator(1500,10000)
 
         clipWidthLabel = QLabel('输出宽高')
@@ -287,7 +306,8 @@ class MainWindow(QMainWindow):
         isSharpen = QCheckBox("锐化TIFF")
         isSharpen.setChecked(False)
   
-        unCompressBtn = QCheckBox("⚠️不压缩") 
+        unCompressBtn = QCheckBox("⚠️不压缩")
+        unCompressBtn.setToolTip("❗ 可能会因为源文件过大无法裁剪")
         
         
         
