@@ -254,17 +254,33 @@ class MainWindow(QMainWindow):
         
 
         def delItems():
+            global exportDirPathList,exportFilePathList
+            
             itemIndexs = listPsd.selectedIndexes()
+            print(len(itemIndexs))
+            dirPathDict = { i : exportDirPathList[i] for i in range(0, len(exportDirPathList) ) }
+            filePathDict = { i : exportFilePathList[i] for i in range(0, len(exportFilePathList) ) }
+            
             for index in itemIndexs:
                 i = index.row()
-                exportDirPathList.remove(exportDirPathList[i])
-                exportFilePathList.remove(exportFilePathList[i])
-                print(index.row())
-                listPsd.takeItem(i)    
-
+                del dirPathDict[i]
+                del filePathDict[i]
+                print(dirPathDict,filePathDict,"row",i)
+                
+            exportDirPathList = list(dirPathDict.values())
+            exportFilePathList = list(filePathDict.values())
+            
+            listPsd.clear()
+            listPsd.addItems(exportFilePathList)
+            
 
         def contextMenuEvent(position):
+            font =QFont()
+            font.setPixelSize(12)
+            
             context = QMenu()
+            context.setFont(font)
+            
             d = QAction("删除")
             d.setIcon(QIcon(":/del"))
             d.triggered.connect(delItems)
