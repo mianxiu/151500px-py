@@ -187,8 +187,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
             
 
-
-
             # SaveAs to TIFF & JPG
             tiffOption = ps.TiffSaveOptions()
             tiffOption.layers=True

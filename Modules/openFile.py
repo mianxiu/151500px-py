@@ -253,6 +253,7 @@ class MainWindow(QMainWindow):
         getFileBtn = QPushButton("🅿️ 选PSB/PSD/TIFF文件")
         getFileBtn.clicked.connect(FileBtn)
         
+        deleteSelectionItem = QPushButton("❌")
         listPsd = QListWidget()
         #listPsd.setSelectionMode(QListWidget.MultiSelection)
         
