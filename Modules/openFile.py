@@ -46,9 +46,6 @@ def createFolder(pathOrPathList):
         for p in pathOrPathList:
             create(p)
 
-
-
-
 def getFiles(path):
         #print(path)
         global exportDirPathList,RootFilePath,exportFilePathList
@@ -59,6 +56,7 @@ def getFiles(path):
                     exportFilePathList.append(os.path.join(path, filePath))
                     #RootFilePath = exportDirPathList
                     print('GetFiles(exportFilePathList)',os.path.join(path, filePath))
+
 
 def getFilesTraverse(path):
         #print(path)
@@ -85,7 +83,6 @@ def getFilesTraverse(path):
                         else:
                             print('//////',root,fileName,isHasFileDirPath,r)
 
-
 def showFolderDialog(traverse:bool):
         global SelectFolderPath
         if traverse == True:
@@ -103,19 +100,35 @@ def showFilesDialog():
         global exportDirPathList,exportFilePathList
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         print("r:",r)
-        exportDirPathList = list(map(lambda s:os.path.join(os.path.split(s)[0],exportDirName),r[0]))
-        exportFilePathList= list(r[0])
-        print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
+        exportDirPathListCache = list(map(lambda s:os.path.join(os.path.split(s)[0],exportDirName),r[0]))
+        exportFilePathListCache= list(r[0])
+
+        exportDirPathList+=exportDirPathListCache
+        exportFilePathList+=exportFilePathListCache
         
-def getJpg2zipFromPathList(filePathList):
-    if len(filePathList) > 0:
-    
-        return
+        print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
+
+        
     
 def clearExportPathList():
     global exportDirPathList,exportFilePathList
     exportDirPathList = []
     exportFilePathList = []
+
+def DeduplicationExportPathList():
+    global exportDirPathList,exportFilePathList
+
+    exportDirPathListCache= list(set(exportDirPathList))
+    exportFilePathLisCache = list(set(exportFilePathList))
+
+    exportDirPathListCache.sort(key=exportDirPathList.index)
+    exportFilePathLisCache.sort(key=exportFilePathList.index)
+
+    exportDirPathList = exportDirPathListCache
+    exportFilePathList = exportFilePathLisCache
+
+    print("dir len: ",len(exportDirPathList),"file len: ",len(exportFilePathList))
+
 class Color(QWidget):
 
     def __init__(self, color):
@@ -206,21 +219,21 @@ class MainWindow(QMainWindow):
             print("Traverse:",traverseBtn.isChecked())
             showFolderDialog(traverseBtn.isChecked())
             listPsd.clear()
-            listPsd.insertItems(len(exportFilePathList),exportFilePathList)  
+            listPsd.addItems(exportFilePathList)  
             # output log
-   
             print("LogsWindow:",listPsd.height(),len(exportDirPathList))
         
         # get more files
         def GetMoreFileBtn():
-            clearExportPathList()
             showFilesDialog()
-            listPsd.insertItems(len(exportFilePathList),exportFilePathList) 
+            DeduplicationExportPathList()
+            listPsd.clear()
+            listPsd.addItems(exportFilePathList) 
         def FileBtn():        
             clearExportPathList()
             showFilesDialog()
             listPsd.clear()
-            listPsd.insertItems(len(exportFilePathList),exportFilePathList) 
+            listPsd.addItems(exportFilePathList) 
             
         folderBtn.clicked.connect(FolderBtn)
         
