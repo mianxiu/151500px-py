@@ -197,11 +197,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 return os.path.splitext(os.path.join(exportPath,folder,ps.active_document.name))
                 
             ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
-
             jpegOption = ps.JPEGSaveOptions(quality=12)
             ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
-            
+
             print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
+            
+            
             
             global EXPORT_JPG_FILE_PATH
             EXPORT_JPG_FILE_PATH.append(savePath()[0]+".jpg")

@@ -52,10 +52,12 @@ def getFiles(path):
         if path != '':
             for filePath in os.listdir(path):
                 if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
-                    exportDirPathList.append(os.path.join(path, exportDirName))
-                    exportFilePathList.append(os.path.join(path, filePath))
+                    d = os.path.join(path, exportDirName).replace("\\","/")
+                    f = os.path.join(path, filePath).replace("\\","/")
+                    exportDirPathList.append(d)
+                    exportFilePathList.append(f)
                     #RootFilePath = exportDirPathList
-                    print('GetFiles(exportFilePathList)',os.path.join(path, filePath))
+                    print('GetFiles(exportFilePathList)',f)
 
 
 def getFilesTraverse(path):
@@ -76,10 +78,11 @@ def getFilesTraverse(path):
                             
                             print('ROOT: ',root,"FileName: ",fileName,"Is Has File Dir Path: ",isHasFileDirPath)
                             
-                            exportDirPathCache = root.replace(path,os.path.join(SelectFolderPath,exportDirName))
-                            exportDirPathList.append(exportDirPathCache)    
-                            #print('replace: ',exportDirPathCache)
-                            exportFilePathList.append(os.path.join(root,fileName))
+                            d = root.replace(path,os.path.join(SelectFolderPath,exportDirName)).replace("\\","/")
+                            f = os.path.join(root,fileName).replace("\\","/")
+                            
+                            exportDirPathList.append(d)  
+                            exportFilePathList.append(f)
                         else:
                             print('//////',root,fileName,isHasFileDirPath,r)
 
@@ -118,11 +121,17 @@ def clearExportPathList():
 def DeduplicationExportPathList():
     global exportDirPathList,exportFilePathList
 
-    exportDirPathListCache= list(set(exportDirPathList))
-    exportFilePathLisCache = list(set(exportFilePathList))
+    exportDirPathListCache= []
+    exportFilePathLisCache = []
 
-    exportDirPathListCache.sort(key=exportDirPathList.index)
-    exportFilePathLisCache.sort(key=exportFilePathList.index)
+    for index,f in enumerate(exportFilePathList):
+        if f not in exportFilePathLisCache:
+            exportFilePathLisCache.append(f)
+            exportDirPathListCache.append(exportDirPathList[index])
+
+    # deduplication
+    # exportDirPathListCache.sort(key=exportDirPathList.index)
+    # exportFilePathLisCache.sort(key=exportFilePathList.index)
 
     exportDirPathList = exportDirPathListCache
     exportFilePathList = exportFilePathLisCache
@@ -293,9 +302,10 @@ class MainWindow(QMainWindow):
             listLength = len(exportFilePathList)
 
             for i in range(listLength):
+
                 # i don't know why need to write 2 events
                 QApplication.processEvents()
-
+                
                 c = convertTo.exportFile(isSRGB.isChecked(),
                 unCompressBtn.isChecked(),
                 exportFilePathList[i],
