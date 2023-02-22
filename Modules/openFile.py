@@ -327,10 +327,11 @@ class MainWindow(QMainWindow):
         layout2.addWidget(isSRGB)
         layout2.addWidget(isSharpen)
         
-        compressJpg2zip = QCheckBox("压缩JPG为ZIP")
-        layout2.addWidget(compressJpg2zip)
+        compressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
+        compressJpg2zip.setChecked(True)
         layout2.addWidget(unCompressBtn)
-        
+        layout2.addWidget(compressJpg2zip)
+
         layout3 = QHBoxLayout()
         layout3.addLayout(clipWidth_height)
         layout3.addLayout(paddingNum)

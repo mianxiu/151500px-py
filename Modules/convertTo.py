@@ -17,9 +17,10 @@ EXPORT_JPG_FILE_PATH = []
 def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
     dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
     dirName = os.path.split(dir)[1]
-    with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w") as archive:
+    with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w",compression=zipfile.ZIP_DEFLATED) as archive:
         for i in range(len(jpgPathList)):
             archive.write(jpgPathList[i],os.path.basename(jpgPathList[i]))
+        archive.close()
     print("exportJpg2File Done：",dir)
 
 def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10):

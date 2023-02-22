@@ -212,5 +212,3 @@ def loadAtnFile(atnFilePath):
         return
     except:
         return
-    else:
-        return
