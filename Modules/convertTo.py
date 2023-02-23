@@ -22,8 +22,9 @@ def initMainSets(filePathList):
             return
 
 def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
-    dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
-    if len(dir) > 0:
+    if os.path.exists(jpgPathList[0]):
+        dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
+    
         dirName = os.path.split(dir)[1]
         with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w",compression=zipfile.ZIP_DEFLATED) as archive:
             for i in range(len(jpgPathList)):

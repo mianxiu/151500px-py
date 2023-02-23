@@ -414,7 +414,9 @@ class MainWindow(QMainWindow):
                 default()
             
 
-        isJustInitMainSets.clicked.connect(justInitMainSets)
+        # isJustInitMainSets.toggle.connect(justInitMainSets)
+        
+        
         # add ui
         
         layout = QVBoxLayout()
@@ -479,14 +481,14 @@ try:
     sokect.connectToServer(serverName)
 
     if sokect.waitForConnected(500):
-        app.quit()
-        print("151500px-export app is running")
+            app.quit()
+            print("151500px-export app is running")
     else:
         localServer = QLocalServer()
         localServer.listen(serverName)
 
         window = MainWindow()
-        #if the size < current size,is min
+
         font = QFont()
         font.setPixelSize(12)
         window.setFont(font)
@@ -496,4 +498,5 @@ try:
 
         app.exec()
 except:
+    print("someting has wrrong")
     pass
