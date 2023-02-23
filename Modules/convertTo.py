@@ -223,17 +223,18 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
 
         # Find MAIN Sets
-        # try:
-        #     ps.active_document.artLayers.getByName(MAIN)
-        #     #
-        # except:
-            
         try:
-            ps.active_document.layerSets.getByName(MAIN)
-        except:
-            ps.echo(ps.active_document.name,"NO MAIN ERROR")
-            ps.active_document.close()
-            return False
+            ps.active_document.artLayers.getByName(MAIN)
+            #
+        except:              
+            try:
+                ps.active_document.layerSets.getByName(MAIN)
+            except:
+                ps.echo(ps.active_document.name,"NO MAIN ERROR")
+                ps.active_document.close()
+                return False
+            else:
+                compress()
         else:
             compress()
         
