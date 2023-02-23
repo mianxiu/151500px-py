@@ -414,10 +414,23 @@ class MainWindow(QMainWindow):
                 default()
             
 
-        # isJustInitMainSets.toggle.connect(justInitMainSets)
         
+        switchJustInitMainSetsBtnText = "😶 初始化模式"
         
+        def switchJustInitMainSets():
+            if not isJustInitMainSets.isChecked():
+                    isJustInitMainSets.setChecked(True)
+                    switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText)
+            else:
+                    isJustInitMainSets.setChecked(False)
+                    switchJustInitMainSetsBtn.setText("📦 图片导出模式")
+                    
+        isJustInitMainSets.toggled.connect(justInitMainSets)
+        
+        switchJustInitMainSetsBtn = QPushButton("📦 图片导出模式")
+        switchJustInitMainSetsBtn.clicked.connect(switchJustInitMainSets)
         # add ui
+        layout1.addWidget(switchJustInitMainSetsBtn)
         
         layout = QVBoxLayout()
         layout.addLayout(layout1)
