@@ -15,8 +15,9 @@ CONVERT = "CONVERT"
 EXPORT_JPG_FILE_PATH = []
 
 def initMainSets(filePathList):
-    for p in filePathList:
-        with Session(p, action="open") as ps:
+    # for p in filePathList:
+    #     with Session(p, action="open") as ps:
+    #         ps.active_document.layerSets[0].name = "MAIN"
             
             return
 

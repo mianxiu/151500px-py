@@ -213,7 +213,7 @@ class MainWindow(QMainWindow):
         
         layout1 = QHBoxLayout()
         layout1.addWidget(isTraverseBtn)
-        layout1.addWidget(isJustInitMainSets)
+        #layout1.addWidget(isJustInitMainSets)
         layout1.addWidget(insertPhotoshopAtnBtn)
         layout1.addWidget(tipBtn)
         
