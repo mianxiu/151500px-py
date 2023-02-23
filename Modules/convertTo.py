@@ -14,15 +14,21 @@ CONVERT = "CONVERT"
 
 EXPORT_JPG_FILE_PATH = []
 
-def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
+def initMainSets(filePathList):
+    for p in filePathList:
+        with Session(p, action="open") as ps:
+            
+            return
 
+def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
     dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
-    dirName = os.path.split(dir)[1]
-    with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w",compression=zipfile.ZIP_DEFLATED) as archive:
-        for i in range(len(jpgPathList)):
-            archive.write(jpgPathList[i],os.path.basename(jpgPathList[i]))
-        archive.close()
-    print("exportJpg2File Done：",dir)
+    if len(dir) > 0:
+        dirName = os.path.split(dir)[1]
+        with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w",compression=zipfile.ZIP_DEFLATED) as archive:
+            for i in range(len(jpgPathList)):
+                archive.write(jpgPathList[i],os.path.basename(jpgPathList[i]))
+            archive.close()
+        print("exportJpg2File Done：",dir)
 
 
 def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10):
@@ -47,9 +53,9 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
         def compress():
             psActionScript.unLockAllLayerExceptBG()
 
-            psActionScript.selectLayerNameMain()
+            psActionScript.selectLaySetNameMAIN()
             psActionScript.delBackgroundLayer()
-            psActionScript.selectLayerNameMain()
+            psActionScript.selectLaySetNameMAIN()
             
             ps.echo("Has MAIN")
             
@@ -134,7 +140,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             # if layersLength>1:psActionScript.mergeNew()     
 
             if isCompress is True:
-                psActionScript.mergeNew()
+                if ps.active_document.layers.length > 2: psActionScript.mergeNew()
                 psActionScript.rasterizeLayer()
                 
             psActionScript.selectLayerNameMain()
@@ -190,15 +196,17 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
 
             # SaveAs to TIFF & JPG
-            tiffOption = ps.TiffSaveOptions()
-            tiffOption.layers=True
+
             
             def savePath(folder=""):
                 return os.path.splitext(os.path.join(exportPath,folder,ps.active_document.name))
-                
-            ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
+
+            tiffOption = ps.TiffSaveOptions()
+            tiffOption.layers=True
+            if isSaveTIFF: ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
+
             jpegOption = ps.JPEGSaveOptions(quality=12)
-            ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
+            if isSaveJPG: ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
 
             print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
             
@@ -209,24 +217,22 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
             ps.echo("Convert Done")
             
-            ps.active_document.close()
+            #ps.active_document.close()
 
             
 
-        # Find MAIN
+        # Find MAIN Sets
+        # try:
+        #     ps.active_document.artLayers.getByName(MAIN)
+        #     #
+        # except:
+            
         try:
-            ps.active_document.artLayers.getByName(MAIN)
-            #
+            ps.active_document.layerSets.getByName(MAIN)
         except:
-            
-            try:
-                ps.active_document.layerSets.getByName(MAIN)
-            except:
-                ps.echo(ps.active_document.name,"NO MAIN ERROR")
-                ps.active_document.close()
-                return False
-            else:
-                compress()             
+            ps.echo(ps.active_document.name,"NO MAIN ERROR")
+            ps.active_document.close()
+            return False
         else:
             compress()
         

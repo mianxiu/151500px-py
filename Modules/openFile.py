@@ -14,12 +14,13 @@ Website: zetcode.com
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu)
-from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction,QMouseEvent
+from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
 from PySide6.QtCore import QTemporaryDir,QFile,Qt
+from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
 import convertTo
 import psActionScript
-import rc_resources
+import Modules.rc_resources as rc_resources
 
 
 SelectFolderPath = ''
@@ -150,7 +151,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("151500PX-Export")
         
         folderBtn = QPushButton("📂 选取文件夹")
-        traverseBtn = QCheckBox("⚠️包含子文件夹")
+        isTraverseBtn = QCheckBox("⚠️包含子文件夹")
         
         tipBtn = QPushButton("📘 说明")
         tipBtn.setMaximumWidth(50)
@@ -190,7 +191,8 @@ class MainWindow(QMainWindow):
         insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
         
 
-
+        isJustInitMainSets = QCheckBox("批量初始化")
+        
 
         def openTip():
             dlg = QDialog()
@@ -210,7 +212,8 @@ class MainWindow(QMainWindow):
         tipBtn.clicked.connect(openTip)
         
         layout1 = QHBoxLayout()
-        layout1.addWidget(traverseBtn)
+        layout1.addWidget(isTraverseBtn)
+        layout1.addWidget(isJustInitMainSets)
         layout1.addWidget(insertPhotoshopAtnBtn)
         layout1.addWidget(tipBtn)
         
@@ -220,8 +223,8 @@ class MainWindow(QMainWindow):
         
         def FolderBtn():
             clearExportPathList()
-            print("Traverse:",traverseBtn.isChecked())
-            showFolderDialog(traverseBtn.isChecked())
+            print("Traverse:",isTraverseBtn.isChecked())
+            showFolderDialog(isTraverseBtn.isChecked())
             listPsd.clear()
             listPsd.addItems(exportFilePathList)  
             # output log
@@ -322,55 +325,96 @@ class MainWindow(QMainWindow):
         isSharpen = QCheckBox("锐化TIFF")
         isSharpen.setChecked(False)
   
-        unCompressBtn = QCheckBox("⚠️不压缩")
-        unCompressBtn.setToolTip("❗ 可能会因为源文件过大无法裁剪")
+        isCompressBtn = QCheckBox("压缩")
+        isCompressBtn.setChecked(True)
+        isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪")
         
-        
-        
+
         
         def compress():
             global exportDirPathList,exportFilePathList
 
             createFolder(exportDirPathList)
-            os.startfile(exportDirPathList[0])
+
             print("File Name Lists: ",exportFilePathList)
             
-            
+    
             listLength = len(exportFilePathList)
+
+
 
             for i in range(listLength):
 
                 # i don't know why need to write 2 events
                 QApplication.processEvents()
                 
-                c = convertTo.exportFile(isSRGB.isChecked(),
-                unCompressBtn.isChecked(),
-                exportFilePathList[i],
-                exportDirPathList[i],
-                cropBaseSize=int(clipWidthText.text()),
-                paddingSize=int(paddingText.text())
-                )
-
+                if not isJustInitMainSets.isChecked():
+                    c = convertTo.exportFile(isSRGB.isChecked(),
+                    isCompressBtn.isChecked(),
+                    exportFilePathList[i],
+                    exportDirPathList[i],
+                    isSaveJPG=isSaveJpg.isChecked(),
+                    isSaveTIFF=isSaveTiff.isChecked(),
+                    cropBaseSize=int(clipWidthText.text()),
+                    paddingSize=int(paddingText.text())
+                    )
+                else:
+                    return
                 if c:
                     listPsd.item(i).setText("✅ "+listPsd.item(i).text())
                 else:
                     listPsd.item(i).setText("⛔ "+listPsd.item(i).text())
 
                 QApplication.processEvents()
-
-                
-            if compressJpg2zip.isChecked():
-                print(compressJpg2zip.isChecked(),SelectFolderPath)
+              
+            if isCompressJpg2zip.isChecked() and not isJustInitMainSets.isChecked():
+                print(isCompressJpg2zip.isChecked(),SelectFolderPath)
                 convertTo.exportJpg2Zip()
-                        
+            
+            # open export folder
+            os.startfile(exportDirPathList[0])
+
             clearExportPathList()
-        
-        
-        compressBtn = QPushButton("😨 导出")
+            
+            
+
+        compressText = "😨 导出"
+        compressBtn = QPushButton(compressText)
 
         compressBtn.clicked.connect(compress)
         
+        def justInitMainSets():
 
+            def gray():
+                isTraverseBtn.setDisabled(True)
+                isSRGB.setDisabled(True)
+                isSharpen.setDisabled(True)
+                isCompressBtn.setDisabled(True)
+                isCompressJpg2zip.setDisabled(True)
+                isSaveJpg.setDisabled(True)
+                isSaveTiff.setDisabled(True)
+                clipWidthText.setDisabled(True)
+                paddingText.setDisabled(True)
+                compressBtn.setText("⚠ 只初始化为MAIN组") 
+
+            def default():
+                isTraverseBtn.setDisabled(False)
+                isSRGB.setDisabled(False)
+                isSharpen.setDisabled(False)
+                isCompressBtn.setDisabled(False)
+                isCompressJpg2zip.setDisabled(False)
+                isSaveJpg.setDisabled(False)
+                isSaveTiff.setDisabled(False)
+                clipWidthText.setDisabled(False)
+                paddingText.setDisabled(False)
+                compressBtn.setText(compressText)
+            if isJustInitMainSets.isChecked():
+                gray()
+            else: 
+                default()
+            
+
+        isJustInitMainSets.clicked.connect(justInitMainSets)
         # add ui
         
         layout = QVBoxLayout()
@@ -385,12 +429,13 @@ class MainWindow(QMainWindow):
         
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
-        layout2.addWidget(isSharpen)
+        # shrpen
+        #layout2.addWidget(isSharpen)
         
-        compressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
-        compressJpg2zip.setChecked(True)
-        layout2.addWidget(unCompressBtn)
-        layout2.addWidget(compressJpg2zip)
+        isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
+        isCompressJpg2zip.setChecked(True)
+        layout2.addWidget(isCompressBtn)
+        layout2.addWidget(isCompressJpg2zip)
 
         layout3 = QHBoxLayout()
         layout3.addLayout(clipWidth_height)
@@ -402,17 +447,17 @@ class MainWindow(QMainWindow):
         
         saveLabel = QLabel("导出格式")
         saveLabel.setFixedWidth(50)
-        saveJpg = QCheckBox("JPG")
-        saveJpg.setChecked(True)
-        saveJpg.setFixedWidth(40)
-        saveTiff = QCheckBox("TIFF")
-        saveTiff.setChecked(True)
-        saveTiff.setFixedWidth(50)
+        isSaveJpg = QCheckBox("JPG")
+        isSaveJpg.setChecked(True)
+        isSaveJpg.setFixedWidth(40)
+        isSaveTiff = QCheckBox("TIFF")
+        isSaveTiff.setChecked(True)
+        isSaveTiff.setFixedWidth(50)
         
         layout4=QHBoxLayout()
         layout4.addWidget(saveLabel)
-        layout4.addWidget(saveJpg)
-        layout4.addWidget(saveTiff)
+        layout4.addWidget(isSaveJpg)
+        layout4.addWidget(isSaveTiff)
         layout4.addWidget(compressBtn)
         
         
@@ -426,17 +471,29 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(widget)
 
 
+try:
 
-  
-app = QApplication(sys.argv)
+    app = QApplication(sys.argv)
+    serverName = "151500px-export-server"
+    sokect = QLocalSocket()
+    sokect.connectToServer(serverName)
 
-window = MainWindow()
-#if the size < current size,is min
-font = QFont()
-font.setPixelSize(12)
-window.setFont(font)
-window.setWindowIcon(QIcon(":/icon"))
-window.resize(200,400)
-window.show()
+    if sokect.waitForConnected(500):
+        app.quit()
+        print("151500px-export app is running")
+    else:
+        localServer = QLocalServer()
+        localServer.listen(serverName)
 
-app.exec()
+        window = MainWindow()
+        #if the size < current size,is min
+        font = QFont()
+        font.setPixelSize(12)
+        window.setFont(font)
+        window.setWindowIcon(QIcon(":/icon"))
+        window.resize(200,400)
+        window.show()
+
+        app.exec()
+except:
+    pass
