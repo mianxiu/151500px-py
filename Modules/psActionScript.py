@@ -165,8 +165,17 @@ def selectLayerNameMain():
 
 
 def selectLaySetNameMAIN():
-    app = ps.Application()
-    app.activeDocument.activeLayer = app.activeDocument.layerSets.getByName("MAIN")
+    desc1 =ps.ActionDescriptor();
+    ref1 =ps.ActionReference();
+    ref1.putName( app.charIDToTypeID( "Lyr " ), "MAIN" );
+    desc1.putReference( app.charIDToTypeID( "null" ), ref1 );
+    desc1.putBoolean( app.charIDToTypeID( "MkVs" ), False );
+    list1 =ps.ActionList();
+    list1.putInteger(1);
+    desc1.putList( app.charIDToTypeID( "LyrI" ), list1 );
+    app.executeAction( app.charIDToTypeID( "slct" ), desc1 );
+    # app = ps.Application()
+    # app.activeDocument.activeLayer = app.activeDocument.layerSets.getByName("MAIN")
 
 def newBackground():
     jsx=r"""
