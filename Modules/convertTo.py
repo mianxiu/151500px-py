@@ -15,6 +15,14 @@ CONVERT = "CONVERT"
 
 EXPORT_JPG_FILE_PATH = []
 
+IS_MAIN_TYPE = {
+    "IS_MAIN_SET" : False,
+    "IS_ANYONE_SET" : False,
+    "IS_MAIN_LAYER" : False,
+}
+
+
+
 def initMainSets(filePathList):
     # for p in filePathList:
     #     with Session(p, action="open") as ps:
@@ -221,10 +229,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
             def AnyoneSet():
                 try:
-                    ps.active_document.activeLayer =  ps.active_document.layerSets[0]
+                    ps.active_document.layerSets.getByName(MAIN)
+                    IS_MAIN_TYPE["IS_MAIN_SET"] = True
                 except:
                     try:
-                        ps.active_document.layerSets.getByName(MAIN)
+                        ps.active_document.activeLayer =  ps.active_document.layerSets[0]
+                        IS_MAIN_TYPE["IS_ANYONE_SET"] = True
+
                     except:
                         ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
                         return False
@@ -235,24 +246,28 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             # Find MAIN Sets
             try:
                 ps.active_document.artLayers.getByName(MAIN)
+                IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
                 #
-            except:              
-              
+            except:                         
                     if isAnyoneSets:
                         AnyoneSet()
                     else:
-                        ps.active_document.layerSets.getByName(MAIN)
-  
+                        try:
+                            ps.active_document.layerSets.getByName(MAIN)
+                            IS_MAIN_TYPE["IS_MAIN_SET"] = True
+                        except:
+                            return False
+                        else:
+                            compress()
             else:
                 compress()
             
             print(EXPORT_JPG_FILE_PATH)
             return True
 
-    open()
-
     try:
-       return open()
+       return open(),IS_MAIN_TYPE
     except:
-        return None
+        return None,IS_MAIN_TYPE
+
         

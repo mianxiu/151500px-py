@@ -341,7 +341,9 @@ class MainWindow(QMainWindow):
     
             listLength = len(exportFilePathList)
 
-
+            compressSuccessTextIcon = "✅ "
+            compressAnyoneSuccessTextIcon = "🟧 "
+            compressFaileTextIcon = "⛔ "
 
             for i in range(listLength):
 
@@ -359,10 +361,20 @@ class MainWindow(QMainWindow):
                 paddingSize=int(paddingText.text()),
                 isAnyoneSets=isAnyoneFirstSets.isChecked()
                 )
- 
-                if c == True:
-                    listPsd.item(i).setText("✅ "+listPsd.item(i).text())
-                elif c == False:
+
+                
+                
+                if c[0] == True:
+
+                    if c[1]["IS_MAIN_SET"]:
+                        listPsd.item(i).setText("✅ "+listPsd.item(i).text())
+                    elif c[1]["IS_ANYONE_SET"]:
+                        listPsd.item(i).setText("💦 "+listPsd.item(i).text())
+                    elif c[1]["IS_MAIN_LAYER"]:
+                        listPsd.item(i).setText("👁‍🗨 "+listPsd.item(i).text())
+                    else:
+                        return
+                elif c[0] == False:
                     listPsd.item(i).setText("⛔ "+listPsd.item(i).text())
                 else:
                     print("restart photoshop")
