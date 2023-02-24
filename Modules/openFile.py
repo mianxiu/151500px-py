@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
         insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
         
 
-        isJustInitMainSets = QCheckBox("批量初始化")
+        isAnyoneFirstSets = QCheckBox("批量初始化")
         
 
         def openTip():
@@ -348,26 +348,27 @@ class MainWindow(QMainWindow):
                 # i don't know why need to write 2 events
                 QApplication.processEvents()
                 
-                if not isJustInitMainSets.isChecked():
-                    c = convertTo.exportFile(isSRGB.isChecked(),
-                    isCompressBtn.isChecked(),
-                    exportFilePathList[i],
-                    exportDirPathList[i],
-                    isSaveJPG=isSaveJpg.isChecked(),
-                    isSaveTIFF=isSaveTiff.isChecked(),
-                    cropBaseSize=int(clipWidthText.text()),
-                    paddingSize=int(paddingText.text())
-                    )
-                else:
-                    return
-                if c:
+    
+                c = convertTo.exportFile(isSRGB.isChecked(),
+                isCompressBtn.isChecked(),
+                exportFilePathList[i],
+                exportDirPathList[i],
+                isSaveJPG=isSaveJpg.isChecked(),
+                isSaveTIFF=isSaveTiff.isChecked(),
+                cropBaseSize=int(clipWidthText.text()),
+                paddingSize=int(paddingText.text()),
+                isAnyoneSets=isAnyoneFirstSets.isChecked()
+                )
+ 
+                if c == True:
                     listPsd.item(i).setText("✅ "+listPsd.item(i).text())
-                else:
+                elif c == False:
                     listPsd.item(i).setText("⛔ "+listPsd.item(i).text())
-
+                else:
+                    print("restart photoshop")
                 QApplication.processEvents()
               
-            if isCompressJpg2zip.isChecked() and not isJustInitMainSets.isChecked():
+            if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
                 print(isCompressJpg2zip.isChecked(),SelectFolderPath)
                 convertTo.exportJpg2Zip()
             
@@ -408,26 +409,27 @@ class MainWindow(QMainWindow):
                 clipWidthText.setDisabled(False)
                 paddingText.setDisabled(False)
                 compressBtn.setText(compressText)
-            if isJustInitMainSets.isChecked():
+            if isAnyoneFirstSets.isChecked():
                 gray()
             else: 
                 default()
             
 
         
-        switchJustInitMainSetsBtnText = "😶 初始化模式"
+        switchJustInitMainSetsBtnText1 = "😶 宽松模式"
+        switchJustInitMainSetsBtnText2 = "📦 正常模式"
         
         def switchJustInitMainSets():
-            if not isJustInitMainSets.isChecked():
-                    isJustInitMainSets.setChecked(True)
-                    switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText)
+            if not isAnyoneFirstSets.isChecked():
+                    isAnyoneFirstSets.setChecked(True)
+                    switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText1)
             else:
-                    isJustInitMainSets.setChecked(False)
-                    switchJustInitMainSetsBtn.setText("📦 图片导出模式")
+                    isAnyoneFirstSets.setChecked(False)
+                    switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText2)
                     
-        isJustInitMainSets.toggled.connect(justInitMainSets)
+        isAnyoneFirstSets.toggled.connect(justInitMainSets)
         
-        switchJustInitMainSetsBtn = QPushButton("📦 图片导出模式")
+        switchJustInitMainSetsBtn = QPushButton(switchJustInitMainSetsBtnText2)
         switchJustInitMainSetsBtn.clicked.connect(switchJustInitMainSets)
         # add ui
         layout1.addWidget(switchJustInitMainSetsBtn)
