@@ -19,6 +19,7 @@ IS_MAIN_TYPE = {
     "IS_MAIN_SET" : False,
     "IS_ANYONE_SET" : False,
     "IS_MAIN_LAYER" : False,
+    "IS_NOT_MAIN":False
 }
 
 
@@ -54,14 +55,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
         with Session(PSBFilePath, action="open") as ps:
 
-            #layer_set
-            if isAnyoneSets:ps.active_document.activeLayer.name = MAIN
-
             def compress():
                 psActionScript.unLockAllLayerExceptBG()
-
-                psActionScript.selectLaySetNameMAIN()
+                #
                 psActionScript.delBackgroundLayer()
+
                 psActionScript.selectLaySetNameMAIN()
                 
                 ps.echo("Has MAIN")
@@ -71,7 +69,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
                 #     print("IS CONVERT")
                 #     return
-
 
                 # Start up Photoshop application and set units to px
                 start_ruler_units = ps.app.preferences.rulerUnits
@@ -136,10 +133,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 #need use layer bounds
                 # to smartobject in line 45
-                
+                layerLenght = ps.active_document.layers.length
                 #psActionScript.unLockAllLayerExceptBG()
                 psActionScript.showOnly()
-                psActionScript.delHideLayer()
+                if layerLenght > 2: psActionScript.delHideLayer()
                 psActionScript.selectAllLayer()
                 
                 # layersLength = len(ps.active_document.layers)
@@ -147,16 +144,16 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 # if layersLength>1:psActionScript.mergeNew()     
 
                 if isCompress is True:
-                    if ps.active_document.layers.length > 2: psActionScript.mergeNew()
+                    if layerLenght > 2: psActionScript.mergeNew()
                     psActionScript.rasterizeLayer()
                     
-                psActionScript.selectLayerNameMain()
+                psActionScript.selectLayerNameMAIN()
 
                 if isSRGB:psActionScript.converToSRGB()
 
                 if isCompress is True: psActionScript.toSmartObject()
 
-                psActionScript.selectLayerNameMain()
+                psActionScript.selectLayerNameMAIN()
                 
                 # Crop Documents
                 doc = ps.app.activeDocument
@@ -224,50 +221,73 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 ps.echo("Convert Done")
                 
-                #ps.active_document.close()
+                # this is success done
+                ps.active_document.close()
+
 
                 
             def AnyoneSet():
+                print("AnyoneSet mode")
                 try:
-                    ps.active_document.layerSets.getByName(MAIN)
-                    IS_MAIN_TYPE["IS_MAIN_SET"] = True
+                    ps.active_document.layerSets.getByName(MAIN)                                              
                 except:
                     try:
-                        ps.active_document.activeLayer =  ps.active_document.layerSets[0]
-                        IS_MAIN_TYPE["IS_ANYONE_SET"] = True
-
+                        ps.active_document.layerSets[0]                       
                     except:
                         ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        ps.active_document.close()
                         return False
                     else:
+                        ps.active_document.activeLayer =  ps.active_document.layerSets[0]
+                        ps.active_document.activeLayer.name = MAIN
+                        IS_MAIN_TYPE["IS_ANYONE_SET"] = True
                         compress()
                 else:
+                    ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
+                    IS_MAIN_TYPE["IS_MAIN_SET"] = True 
                     compress()
             # Find MAIN Sets
             try:
-                ps.active_document.artLayers.getByName(MAIN)
-                IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
-                #
-            except:                         
+                ps.active_document.layerSets.getByName(MAIN)
+                psActionScript.selectLaySetNameMAIN()
+            except:
+                try:
+                    ps.active_document.artLayers.getByName(MAIN)
+                except:
                     if isAnyoneSets:
                         AnyoneSet()
                     else:
-                        try:
-                            ps.active_document.layerSets.getByName(MAIN)
-                            IS_MAIN_TYPE["IS_MAIN_SET"] = True
-                        except:
-                            return False
-                        else:
-                            compress()
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        ps.active_document.close()
+                        return False
+                else:
+                    ps.active_document.activeLayer = ps.active_document.artLayers.getByName(MAIN)
+                    s = ps.active_document.activeLayer
+                    print(s.kind)
+                    if s.kind == 17:
+                        IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
+                        compress()
+                    else:
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        return False
             else:
+                
+                IS_MAIN_TYPE["IS_MAIN_SET"] = True
                 compress()
             
             print(EXPORT_JPG_FILE_PATH)
             return True
+        
+
 
     try:
-       return open(),IS_MAIN_TYPE
+       global IS_MAIN_TYPE
+       IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
+       c = open()
     except:
         return None,IS_MAIN_TYPE
+    else:
+        print(IS_MAIN_TYPE)
+        return c,IS_MAIN_TYPE
 
-        

@@ -146,28 +146,39 @@ def unLockAllLayerExceptBG():
             ref4.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
             desc6.putReference( charIDToTypeID( "null" ), ref4 );
             executeAction( stringIDToTypeID( "selectNoLayers" ), desc6, DialogModes.NO );
+
         }
 
         app.activeDocument.suspendHistory ("UnLockAllLayer(excpet BG)", "jsx()")
     """
     app.doJavaScript(jsx)
 
-def selectLayerNameMain():
-    desc1 =ps.ActionDescriptor();
-    ref1 =ps.ActionReference();
-    ref1.putName( app.charIDToTypeID( "Lyr " ), "MAIN" );
-    desc1.putReference( app.charIDToTypeID( "null" ), ref1 );
-    desc1.putBoolean( app.charIDToTypeID( "MkVs" ), False );
-    list1 =ps.ActionList();
-    list1.putInteger(1);
-    desc1.putList( app.charIDToTypeID( "LyrI" ), list1 );
-    app.executeAction( app.charIDToTypeID( "slct" ), desc1 );
+def selectLayerNameMAIN():
+    jsx=r"""
+      function select(){
+      doc =   app.activeDocument
+      a =doc.artLayers.add()
+      a.name = "----active----"
+      doc.artLayers.getByName("----active----").remove()
+      doc.activeLayer= doc.artLayers.getByName("MAIN")
+      }
+    app.activeDocument.suspendHistory ("Select MAIN Layer", "select()")
+    """
+    app.doJavaScript(jsx)
 
 
 def selectLaySetNameMAIN():
-
-    app = ps.Application()
-    app.activeDocument.activeLayer = app.activeDocument.layerSets.getByName("MAIN")
+    jsx=r"""
+      function select(){
+      doc =   app.activeDocument
+      a =doc.artLayers.add()
+      a.name = "----active----"
+      doc.artLayers.getByName("----active----").remove()
+      doc.activeLayer= doc.artLayers.getByName("MAIN")
+      }
+    app.activeDocument.suspendHistory ("Select MAIN Set", "select()")
+    """
+    app.doJavaScript(jsx)
 
 def newBackground():
     jsx=r"""
@@ -208,7 +219,8 @@ def loadAtnFile(atnFilePath):
 
 
 def toSmartObject():
-        descriptor = ps.ActionDescriptor()
-        # to smartobject
-        a = app.stringIDToTypeID("newPlacedLayer")
-        app.executeAction(a,descriptor)
+    jsx=r"""
+        var idnewPlacedLayer = stringIDToTypeID( "newPlacedLayer" );
+        executeAction( idnewPlacedLayer, undefined, DialogModes.NO );
+    """
+    app.doJavaScript(jsx)

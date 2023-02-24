@@ -65,9 +65,8 @@ def getFilesTraverse(path):
         #print(path)
         global exportDirPathList,RootFilePath,exportFilePathList
         RootFilePath = list(())
-        if path != '':
-            for root,subDir, files in os.walk(path,topdown=False):
-                
+        if path != '' :
+            for root,subDir, files in os.walk(path,topdown=False):          
                 for fileName in files:
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
                         
@@ -92,11 +91,11 @@ def showFolderDialog(traverse:bool):
         if traverse == True:
             SelectFolderPath = QFileDialog.getExistingDirectory()
             print('SelectFolder(Traverse): ',SelectFolderPath)
-            getFilesTraverse(SelectFolderPath)
+            if len(SelectFolderPath) > 0: getFilesTraverse(SelectFolderPath)
         else:
             SelectFolderPath = QFileDialog.getExistingDirectory()
             print('SelectFolder: ',SelectFolderPath)
-            getFiles(SelectFolderPath)
+            if len(SelectFolderPath) > 0: getFiles(SelectFolderPath)
         
 
 def showFilesDialog():  
@@ -112,8 +111,6 @@ def showFilesDialog():
         
         print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
 
-        
-    
 def clearExportPathList():
     global exportDirPathList,exportFilePathList
     exportDirPathList = []
@@ -219,14 +216,16 @@ class MainWindow(QMainWindow):
         
         
         
-        
+        def listPsdRfresh():
+            listPsd.setEnabled(True)
+            listPsd.clear()
+            listPsd.addItems(exportFilePathList) 
         
         def FolderBtn():
             clearExportPathList()
             print("Traverse:",isTraverseBtn.isChecked())
             showFolderDialog(isTraverseBtn.isChecked())
-            listPsd.clear()
-            listPsd.addItems(exportFilePathList)  
+            listPsdRfresh()
             # output log
             print("LogsWindow:",listPsd.height(),len(exportDirPathList))
         
@@ -234,13 +233,11 @@ class MainWindow(QMainWindow):
         def GetMoreFileBtn():
             showFilesDialog()
             DeduplicationExportPathList()
-            listPsd.clear()
-            listPsd.addItems(exportFilePathList) 
+            listPsdRfresh()
         def FileBtn():        
             clearExportPathList()
             showFilesDialog()
-            listPsd.clear()
-            listPsd.addItems(exportFilePathList) 
+            listPsdRfresh()
             
         folderBtn.clicked.connect(FolderBtn)
         
@@ -332,6 +329,8 @@ class MainWindow(QMainWindow):
 
         
         def compress():
+            listPsd.setEnabled(False)
+
             global exportDirPathList,exportFilePathList
 
             createFolder(exportDirPathList)
@@ -342,7 +341,8 @@ class MainWindow(QMainWindow):
             listLength = len(exportFilePathList)
 
             compressSuccessTextIcon = "✅ "
-            compressAnyoneSuccessTextIcon = "🟧 "
+            compressAnyoneSuccessTextIcon = "🟨 "
+            compressMainLayerTextIcon = "🟩 "
             compressFaileTextIcon = "⛔ "
 
             for i in range(listLength):
@@ -367,15 +367,16 @@ class MainWindow(QMainWindow):
                 if c[0] == True:
 
                     if c[1]["IS_MAIN_SET"]:
-                        listPsd.item(i).setText("✅ "+listPsd.item(i).text())
+                        listPsd.item(i).setText(compressSuccessTextIcon+listPsd.item(i).text())
                     elif c[1]["IS_ANYONE_SET"]:
-                        listPsd.item(i).setText("💦 "+listPsd.item(i).text())
+                        listPsd.item(i).setText(compressAnyoneSuccessTextIcon+listPsd.item(i).text())
                     elif c[1]["IS_MAIN_LAYER"]:
-                        listPsd.item(i).setText("👁‍🗨 "+listPsd.item(i).text())
-                    else:
-                        return
+                        listPsd.item(i).setText(compressMainLayerTextIcon+listPsd.item(i).text())
+                    elif c[1]["IS_NOT_MAIN"]:
+                        listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
+                    
                 elif c[0] == False:
-                    listPsd.item(i).setText("⛔ "+listPsd.item(i).text())
+                    listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
                 else:
                     print("restart photoshop")
                 QApplication.processEvents()
@@ -383,6 +384,7 @@ class MainWindow(QMainWindow):
             if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
                 print(isCompressJpg2zip.isChecked(),SelectFolderPath)
                 convertTo.exportJpg2Zip()
+
             
             # open export folder
             os.startfile(exportDirPathList[0])
@@ -428,7 +430,7 @@ class MainWindow(QMainWindow):
             
 
         
-        switchJustInitMainSetsBtnText1 = "😶 宽松模式"
+        switchJustInitMainSetsBtnText1 = "😶 宽容模式"
         switchJustInitMainSetsBtnText2 = "📦 正常模式"
         
         def switchJustInitMainSets():
