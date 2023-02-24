@@ -251,8 +251,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
     open()
 
-    # try:
-    #    return open()
-    # except:
-    #     return None
+    try:
+       return open()
+    except:
+        return None
         
