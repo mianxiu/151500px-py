@@ -170,11 +170,11 @@ def selectLayerNameMAIN():
 def selectLaySetNameMAIN():
     jsx=r"""
       function select(){
-      doc =   app.activeDocument
+      doc = app.activeDocument
       a =doc.artLayers.add()
       a.name = "----active----"
       doc.artLayers.getByName("----active----").remove()
-      doc.activeLayer= doc.artLayers.getByName("MAIN")
+      doc.activeLayer= doc.layerSets.getByName("MAIN")
       }
     app.activeDocument.suspendHistory ("Select MAIN Set", "select()")
     """

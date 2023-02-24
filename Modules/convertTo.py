@@ -60,7 +60,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 #
                 psActionScript.delBackgroundLayer()
 
-                psActionScript.selectLaySetNameMAIN()
+                #psActionScript.selectLaySetNameMAIN()
                 
                 ps.echo("Has MAIN")
                 
@@ -134,14 +134,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 #need use layer bounds
                 # to smartobject in line 45
                 layerLenght = ps.active_document.layers.length
-                #psActionScript.unLockAllLayerExceptBG()
                 psActionScript.showOnly()
                 if layerLenght > 2: psActionScript.delHideLayer()
                 psActionScript.selectAllLayer()
                 
-                # layersLength = len(ps.active_document.layers)
-                # print("Layer Length: ",layersLength)
-                # if layersLength>1:psActionScript.mergeNew()     
+
 
                 if isCompress is True:
                     if layerLenght > 2: psActionScript.mergeNew()
@@ -244,13 +241,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         IS_MAIN_TYPE["IS_ANYONE_SET"] = True
                         compress()
                 else:
-                    ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
+                    #ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
+                    psActionScript.selectLaySetNameMAIN()
                     IS_MAIN_TYPE["IS_MAIN_SET"] = True 
                     compress()
             # Find MAIN Sets
             try:
-                ps.active_document.layerSets.getByName(MAIN)
-                psActionScript.selectLaySetNameMAIN()
+                ps.active_document.layerSets.getByName(MAIN)            
             except:
                 try:
                     ps.active_document.artLayers.getByName(MAIN)
@@ -262,17 +259,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         ps.active_document.close()
                         return False
                 else:
-                    ps.active_document.activeLayer = ps.active_document.artLayers.getByName(MAIN)
-                    s = ps.active_document.activeLayer
-                    print(s.kind)
-                    if s.kind == 17:
-                        IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
-                        compress()
-                    else:
-                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
-                        return False
+                    psActionScript.selectLayerNameMAIN()
+   
+                    IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
+                    compress()
+  
             else:
-                
+                psActionScript.selectLaySetNameMAIN()
                 IS_MAIN_TYPE["IS_MAIN_SET"] = True
                 compress()
             
