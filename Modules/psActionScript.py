@@ -58,14 +58,17 @@ def mergeNew():
     app.doJavaScript(jsx)
 
 def showOnly():
-    desc1 = ps.ActionDescriptor();
-    list1 = ps.ActionList();
-    ref1 = ps.ActionReference();
-    ref1.putName(app.charIDToTypeID( "Lyr " ), "MAIN" );
-    list1.putReference( ref1 );
-    desc1.putList(app.charIDToTypeID( "null" ), list1 );
-    desc1.putBoolean(app.charIDToTypeID( "TglO" ), True );
-    app.executeAction(app.charIDToTypeID( "Shw " ), desc1, ps.DialogModes.DisplayNoDialogs );
+    jsx=r"""
+        var desc1 = new ActionDescriptor();
+        var list1 = new ActionList();
+        var ref1 = new ActionReference();
+        ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+        list1.putReference( ref1 );
+        desc1.putList( charIDToTypeID( "null" ), list1 );
+        desc1.putBoolean( charIDToTypeID( "TglO" ), true );
+        executeAction( charIDToTypeID( "Shw " ), desc1, DialogModes.NO );
+    """
+    app.doJavaScript(jsx)
     
 def hasFocus():
     desc1 = ps.ActionDescriptor();
@@ -89,8 +92,7 @@ def delBackgroundLayer():
         function jsx(){
             doc = app.activeDocument
             layers=doc.layers
-
-
+            
             if(layers[layers.length-1].isBackgroundLayer){
             
                 l = doc.artLayers.add()
@@ -199,6 +201,12 @@ def newBackground():
                 ref2.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
                 desc1.putReference( charIDToTypeID( "Usng" ), ref2 );
                 executeAction( charIDToTypeID( "Mk  " ), desc1, DialogModes.NO );
+                
+                var desc2= new ActionDescriptor();
+                desc2.putEnumerated( charIDToTypeID( "Usng" ), charIDToTypeID( "FlCn" ), charIDToTypeID( "Wht " ) );
+                desc2.putUnitDouble( charIDToTypeID( "Opct" ), charIDToTypeID( "\#Prc" ), 100.000000 );
+                desc2.putEnumerated( charIDToTypeID( "Md  " ), charIDToTypeID( "BlnM" ), charIDToTypeID( "Nrml" ) );
+                executeAction( charIDToTypeID( "Fl  " ), desc2, DialogModes.NO );
 
             }
 

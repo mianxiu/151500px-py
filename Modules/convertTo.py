@@ -43,7 +43,7 @@ def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
         print("exportJpg2File Done：",dir)
 
 
-def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False):
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True):
 
     PSBFilePath = filePath
 
@@ -55,29 +55,24 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
         with Session(PSBFilePath, action="open") as ps:
 
-            def compress():
+            def compress(isLayerSet=True):
                 psActionScript.unLockAllLayerExceptBG()
                 #
                 psActionScript.delBackgroundLayer()
 
-                #psActionScript.selectLaySetNameMAIN()
+                if isLayerSet : psActionScript.selectLaySetNameMAIN()
+                else: psActionScript.selectLayerNameMAIN()
                 
                 ps.echo("Has MAIN")
                 
-                # layers = ps.active_document.layers
-                # if layers[len(layers)-1].isBackgroundLayer:
 
-                #     print("IS CONVERT")
-                #     return
 
                 # Start up Photoshop application and set units to px
                 start_ruler_units = ps.app.preferences.rulerUnits
                 ps.app.preferences.rulerUnits = ps.Units.Pixels
 
                 psActionScript.toSmartObject()
-                # for main_layer in layer_set.layers:
-                #     ps.echo(main_layer.name,main_layer.bounds)
-                
+  
                 actLayer_bounds = ps.active_document.activeLayer.bounds
                 
                 artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
@@ -138,8 +133,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 if layerLenght > 2: psActionScript.delHideLayer()
                 psActionScript.selectAllLayer()
                 
-
-
                 if isCompress is True:
                     if layerLenght > 2: psActionScript.mergeNew()
                     psActionScript.rasterizeLayer()
@@ -150,7 +143,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
                 if isCompress is True: psActionScript.toSmartObject()
 
-                psActionScript.selectLayerNameMAIN()
+                if isLayerSet: psActionScript.selectLayerNameMAIN()
+                else: psActionScript.selectLayerNameMAIN()
                 
                 # Crop Documents
                 doc = ps.app.activeDocument
@@ -219,34 +213,36 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 ps.echo("Convert Done")
                 
                 # this is success done
-                ps.active_document.close()
+                if isCloseFile: ps.active_document.close()
 
 
                 
             def AnyoneSet():
                 print("AnyoneSet mode")
-                try:
-                    ps.active_document.layerSets.getByName(MAIN)                                              
+                try:                    
+                    ps.active_document.layerSets.getByName(MAIN)                                   
                 except:
-                    try:
+                    try:  
                         ps.active_document.layerSets[0]                       
                     except:
                         ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
                         IS_MAIN_TYPE["IS_NOT_MAIN"] = True
-                        ps.active_document.close()
+                        #ps.active_document.close()
                         return False
                     else:
+                        print(2)
                         ps.active_document.activeLayer =  ps.active_document.layerSets[0]
                         ps.active_document.activeLayer.name = MAIN
                         IS_MAIN_TYPE["IS_ANYONE_SET"] = True
                         compress()
                 else:
+                    print(1)
                     #ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
                     psActionScript.selectLaySetNameMAIN()
                     IS_MAIN_TYPE["IS_MAIN_SET"] = True 
                     compress()
             # Find MAIN Sets
-            try:
+            try:               
                 ps.active_document.layerSets.getByName(MAIN)            
             except:
                 try:
@@ -256,15 +252,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         AnyoneSet()
                     else:
                         IS_MAIN_TYPE["IS_NOT_MAIN"] = True
-                        ps.active_document.close()
+                        if isCloseFile: ps.active_document.close()
                         return False
                 else:
                     psActionScript.selectLayerNameMAIN()
-   
                     IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
-                    compress()
+                    compress(False)
   
             else:
+                print(3)
                 psActionScript.selectLaySetNameMAIN()
                 IS_MAIN_TYPE["IS_MAIN_SET"] = True
                 compress()
