@@ -43,7 +43,7 @@ def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
         print("exportJpg2File Done：",dir)
 
 
-def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True):
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0):
 
     PSBFilePath = filePath
 
@@ -140,7 +140,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 psActionScript.selectLayerNameMAIN()
 
                 if isSRGB:psActionScript.converToSRGB()
+                
 
+                psActionScript.sharpen(sharpenLevel)
+    
+                    
                 if isCompress is True: psActionScript.toSmartObject()
 
                 if isLayerSet: psActionScript.selectLayerNameMAIN()

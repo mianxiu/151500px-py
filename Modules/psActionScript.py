@@ -232,3 +232,34 @@ def toSmartObject():
         executeAction( idnewPlacedLayer, undefined, DialogModes.NO );
     """
     app.doJavaScript(jsx)
+
+def sharpen(sharpenLevel):
+    jsx=r"""
+    function jsx(){
+        
+            for(let i=0;i<"""+sharpenLevel+r"""+r;i++){
+                
+                if(i==1){
+                    executeAction( charIDToTypeID( "CpTL" ), undefined, DialogModes.NO );   
+                         
+                    var desc1 = new ActionDescriptor();
+                    desc1.putUnitDouble( charIDToTypeID( "Rds " ), charIDToTypeID( "\#Pxl" ), 1.000000 );
+                    executeAction( charIDToTypeID( "HghP" ), desc1, DialogModes.NO );
+            
+                    var desc2 = new ActionDescriptor();
+                    var ref1 = new ActionReference();
+                    ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                    desc2.putReference( charIDToTypeID( "null" ), ref1 );
+                    var desc3 = new ActionDescriptor();
+                    desc3.putEnumerated( charIDToTypeID( "Md  " ), charIDToTypeID( "BlnM" ), charIDToTypeID( "Ovrl" ) );
+                    desc2.putObject( charIDToTypeID( "T   " ), charIDToTypeID( "Lyr " ), desc3 );
+                    executeAction( charIDToTypeID( "setd" ), desc2, DialogModes.NO );
+                    
+                }else if(i>1){
+                    executeAction( charIDToTypeID( "CpTL" ), undefined, DialogModes.NO );   
+                            }
+                    }              
+            }
+        app.activeDocument.suspendHistory ("sharpen", "jsx()")
+    """
+    app.doJavaScript(jsx)

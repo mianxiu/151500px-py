@@ -23,14 +23,16 @@ import psActionScript
 import Modules.rc_resources as rc_resources
 
 
-SelectFolderPath = ''
-RootFilePath =''
-exportDirPathList = []
-exportFilePathList = []
+SELECT_FOLDER_PATH = ''
+ROOTFILE_PATH =''
+EXPORT_DIR_PATH_LIST = []
+EXPORT_FILE_PATH_LIST = []
 
-exportDirName = '--EXPORT'
+NEED_SHARPEN_ITEM_DICT = {}
 
-pathListText = ''
+EXPORT_DIR_NAME = '--EXPORT'
+
+PATH_LIST_TEXT = ''
 
 def createFolder(pathOrPathList):
     
@@ -49,28 +51,28 @@ def createFolder(pathOrPathList):
 
 def getFiles(path):
         #print(path)
-        global exportDirPathList,RootFilePath,exportFilePathList
+        global EXPORT_DIR_PATH_LIST,ROOTFILE_PATH,EXPORT_FILE_PATH_LIST
         if path != '':
             for filePath in os.listdir(path):
                 if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
-                    d = os.path.join(path, exportDirName).replace("\\","/")
+                    d = os.path.join(path, EXPORT_DIR_NAME).replace("\\","/")
                     f = os.path.join(path, filePath).replace("\\","/")
-                    exportDirPathList.append(d)
-                    exportFilePathList.append(f)
+                    EXPORT_DIR_PATH_LIST.append(d)
+                    EXPORT_FILE_PATH_LIST.append(f)
                     #RootFilePath = exportDirPathList
                     print('GetFiles(exportFilePathList)',f)
 
 
 def getFilesTraverse(path):
         #print(path)
-        global exportDirPathList,RootFilePath,exportFilePathList
-        RootFilePath = list(())
+        global EXPORT_DIR_PATH_LIST,ROOTFILE_PATH,EXPORT_FILE_PATH_LIST
+        ROOTFILE_PATH = list(())
         if path != '' :
             for root,subDir, files in os.walk(path,topdown=False):          
                 for fileName in files:
                     if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
                         
-                        r = f"{SelectFolderPath}.{exportDirName}"
+                        r = f"{SELECT_FOLDER_PATH}.{EXPORT_DIR_NAME}"
                         isHasFileDirPath = re.search(r,root)
                                         
                         # don't traverse export dir
@@ -78,64 +80,68 @@ def getFilesTraverse(path):
                             
                             print('ROOT: ',root,"FileName: ",fileName,"Is Has File Dir Path: ",isHasFileDirPath)
                             
-                            d = root.replace(path,os.path.join(SelectFolderPath,exportDirName)).replace("\\","/")
+                            d = root.replace(path,os.path.join(SELECT_FOLDER_PATH,EXPORT_DIR_NAME)).replace("\\","/")
                             f = os.path.join(root,fileName).replace("\\","/")
                             
-                            exportDirPathList.append(d)  
-                            exportFilePathList.append(f)
+                            EXPORT_DIR_PATH_LIST.append(d)  
+                            EXPORT_FILE_PATH_LIST.append(f)
                         else:
                             print('//////',root,fileName,isHasFileDirPath,r)
 
 def showFolderDialog(traverse:bool):
-        global SelectFolderPath
+        global SELECT_FOLDER_PATH
         if traverse == True:
-            SelectFolderPath = QFileDialog.getExistingDirectory()
-            print('SelectFolder(Traverse): ',SelectFolderPath)
-            if len(SelectFolderPath) > 0: getFilesTraverse(SelectFolderPath)
+            SELECT_FOLDER_PATH = QFileDialog.getExistingDirectory()
+            print('SelectFolder(Traverse): ',SELECT_FOLDER_PATH)
+            if len(SELECT_FOLDER_PATH) > 0: getFilesTraverse(SELECT_FOLDER_PATH)
         else:
-            SelectFolderPath = QFileDialog.getExistingDirectory()
-            print('SelectFolder: ',SelectFolderPath)
-            if len(SelectFolderPath) > 0: getFiles(SelectFolderPath)
+            SELECT_FOLDER_PATH = QFileDialog.getExistingDirectory()
+            print('SelectFolder: ',SELECT_FOLDER_PATH)
+            if len(SELECT_FOLDER_PATH) > 0: getFiles(SELECT_FOLDER_PATH)
         
 
 def showFilesDialog():  
         # use global key to change var 
-        global exportDirPathList,exportFilePathList
+        global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         print("r:",r)
-        exportDirPathListCache = list(map(lambda s:os.path.join(os.path.split(s)[0],exportDirName),r[0]))
+        exportDirPathListCache = list(map(lambda s:os.path.join(os.path.split(s)[0],EXPORT_DIR_NAME),r[0]))
         exportFilePathListCache= list(r[0])
 
-        exportDirPathList+=exportDirPathListCache
-        exportFilePathList+=exportFilePathListCache
+        EXPORT_DIR_PATH_LIST+=exportDirPathListCache
+        EXPORT_FILE_PATH_LIST+=exportFilePathListCache
         
-        print ("Export Dir Name: ",exportDirPathList,'Has Files: ',exportFilePathList)
+        print ("Export Dir Name: ",EXPORT_DIR_PATH_LIST,'Has Files: ',EXPORT_FILE_PATH_LIST)
 
 def clearExportPathList():
-    global exportDirPathList,exportFilePathList
-    exportDirPathList = []
-    exportFilePathList = []
+    global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
+    EXPORT_DIR_PATH_LIST = []
+    EXPORT_FILE_PATH_LIST = []
 
 def DeduplicationExportPathList():
-    global exportDirPathList,exportFilePathList
+    global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
 
     exportDirPathListCache= []
     exportFilePathLisCache = []
 
-    for index,f in enumerate(exportFilePathList):
+    for index,f in enumerate(EXPORT_FILE_PATH_LIST):
         if f not in exportFilePathLisCache:
             exportFilePathLisCache.append(f)
-            exportDirPathListCache.append(exportDirPathList[index])
+            exportDirPathListCache.append(EXPORT_DIR_PATH_LIST[index])
 
     # deduplication
     # exportDirPathListCache.sort(key=exportDirPathList.index)
     # exportFilePathLisCache.sort(key=exportFilePathList.index)
 
-    exportDirPathList = exportDirPathListCache
-    exportFilePathList = exportFilePathLisCache
+    EXPORT_DIR_PATH_LIST = exportDirPathListCache
+    EXPORT_FILE_PATH_LIST = exportFilePathLisCache
 
-    print("dir len: ",len(exportDirPathList),"file len: ",len(exportFilePathList))
+    print("dir len: ",len(EXPORT_DIR_PATH_LIST),"file len: ",len(EXPORT_FILE_PATH_LIST))
 
+def updateSharpenList():
+    for i in range(len(EXPORT_FILE_PATH_LIST)):
+        NEED_SHARPEN_ITEM_DICT[i] = 0
+        
 class ListWeight(QListWidget):
     def __init__(self):
         super().__init__()
@@ -217,9 +223,11 @@ class MainWindow(QMainWindow):
         
         
         def listPsdRfresh():
+            global NEED_SHARPEN_ITEM_DICT
+            updateSharpenList()
             listPsd.setEnabled(True)
             listPsd.clear()
-            listPsd.addItems(exportFilePathList) 
+            listPsd.addItems(EXPORT_FILE_PATH_LIST) 
         
         def FolderBtn():
             clearExportPathList()
@@ -227,7 +235,7 @@ class MainWindow(QMainWindow):
             showFolderDialog(isTraverseBtn.isChecked())
             listPsdRfresh()
             # output log
-            print("LogsWindow:",listPsd.height(),len(exportDirPathList))
+            print("LogsWindow:",listPsd.height(),len(EXPORT_DIR_PATH_LIST))
         
         # get more files
         def GetMoreFileBtn():
@@ -254,12 +262,12 @@ class MainWindow(QMainWindow):
         
 
         def delItems():
-            global exportDirPathList,exportFilePathList
+            global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
             
             itemIndexs = listPsd.selectedIndexes()
             print(len(itemIndexs))
-            dirPathDict = { i : exportDirPathList[i] for i in range(0, len(exportDirPathList) ) }
-            filePathDict = { i : exportFilePathList[i] for i in range(0, len(exportFilePathList) ) }
+            dirPathDict = { i : EXPORT_DIR_PATH_LIST[i] for i in range(0, len(EXPORT_DIR_PATH_LIST) ) }
+            filePathDict = { i : EXPORT_FILE_PATH_LIST[i] for i in range(0, len(EXPORT_FILE_PATH_LIST) ) }
             
             for index in itemIndexs:
                 i = index.row()
@@ -267,24 +275,35 @@ class MainWindow(QMainWindow):
                 del filePathDict[i]
                 print(dirPathDict,filePathDict,"row",i)
                 
-            exportDirPathList = list(dirPathDict.values())
-            exportFilePathList = list(filePathDict.values())
+            EXPORT_DIR_PATH_LIST = list(dirPathDict.values())
+            EXPORT_FILE_PATH_LIST = list(filePathDict.values())
             
             listPsd.clear()
-            listPsd.addItems(exportFilePathList)
-            
-
+            listPsd.addItems(EXPORT_FILE_PATH_LIST)
+        
+        def sharpenItem():
+            itemIndexs = listPsd.selectedIndexes()
+            for index in itemIndexs:
+                i = index.row()
+                NEED_SHARPEN_ITEM_DICT[i] = 1
+                
+            print(NEED_SHARPEN_ITEM_DICT)
+        
         def contextMenuEvent(position):
             font =QFont()
             font.setPixelSize(12)
             
             context = QMenu()
             context.setFont(font)
-            
-            d = QAction("删除")
+    
+            d = QAction("删除路径")
             d.setIcon(QIcon(":/del"))
+            e = QAction("附加1层高反差")
+            e.triggered.connect(sharpenItem)
             d.triggered.connect(delItems)
+            
             context.addAction(d)
+            context.addAction(e)
             context.exec(listPsd.mapToGlobal(position))
 
         listPsd = QListWidget()
@@ -331,14 +350,14 @@ class MainWindow(QMainWindow):
         def compress():
             listPsd.setEnabled(False)
 
-            global exportDirPathList,exportFilePathList
+            global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
 
-            createFolder(exportDirPathList)
+            createFolder(EXPORT_DIR_PATH_LIST)
 
-            print("File Name Lists: ",exportFilePathList)
+            print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
             
     
-            listLength = len(exportFilePathList)
+            listLength = len(EXPORT_FILE_PATH_LIST)
 
             compressSuccessTextIcon = "✅ "
             compressAnyoneSuccessTextIcon = "🟨 "
@@ -353,13 +372,15 @@ class MainWindow(QMainWindow):
     
                 c = convertTo.exportFile(isSRGB.isChecked(),
                 isCompressBtn.isChecked(),
-                exportFilePathList[i],
-                exportDirPathList[i],
+                EXPORT_FILE_PATH_LIST[i],
+                EXPORT_DIR_PATH_LIST[i],
                 isSaveJPG=isSaveJpg.isChecked(),
                 isSaveTIFF=isSaveTiff.isChecked(),
                 cropBaseSize=int(clipWidthText.text()),
                 paddingSize=int(paddingText.text()),
-                isAnyoneSets=isAnyoneFirstSets.isChecked()
+                isAnyoneSets=isAnyoneFirstSets.isChecked(),
+                isCloseFile=isCloseFile.isChecked(),
+                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
                 )
 
                 
@@ -382,18 +403,18 @@ class MainWindow(QMainWindow):
                 QApplication.processEvents()
               
             if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
-                print(isCompressJpg2zip.isChecked(),SelectFolderPath)
+                print(isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
                 convertTo.exportJpg2Zip()
 
             
             # open export folder
-            os.startfile(exportDirPathList[0])
+            os.startfile(EXPORT_DIR_PATH_LIST[0])
 
             clearExportPathList()
             
             
 
-        compressText = "😨 导出"
+        compressText = "导出"
         compressBtn = QPushButton(compressText)
 
         compressBtn.clicked.connect(compress)
@@ -410,7 +431,7 @@ class MainWindow(QMainWindow):
                 isSaveTiff.setDisabled(True)
                 clipWidthText.setDisabled(True)
                 paddingText.setDisabled(True)
-                compressBtn.setText("⚠ 只初始化为MAIN组") 
+                compressBtn.setText("😨 导出") 
 
             def default():
                 isTraverseBtn.setDisabled(False)
@@ -447,6 +468,27 @@ class MainWindow(QMainWindow):
         switchJustInitMainSetsBtn.clicked.connect(switchJustInitMainSets)
         # add ui
         layout1.addWidget(switchJustInitMainSetsBtn)
+        
+        
+        isCloseFile = QCheckBox("自动关闭文档")
+        isCloseFile.setChecked(True)
+        settingVbox = QVBoxLayout()
+        settingVbox.addWidget(isCloseFile)
+        settingDialog =QDialog()
+        settingDialog.setLayout(settingVbox)
+        settingDialog.setWindowTitle("选项")
+        settingDialog.setWindowIcon(QIcon(":/icon"))
+        def settingContext():
+            p = MainWindow.pos(self)
+            settingDialog.move(p)
+            settingDialog.exec()   
+        settingBtn = QPushButton("⚙️")
+        settingBtn.setMaximumWidth(24)
+
+        settingBtn.clicked.connect(settingContext)
+        layout1.addWidget(settingBtn)
+        
+            
         
         layout = QVBoxLayout()
         layout.addLayout(layout1)
