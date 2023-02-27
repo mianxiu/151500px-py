@@ -130,25 +130,25 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 # to smartobject in line 45
                 layerLenght = ps.active_document.layers.length
                 psActionScript.showOnly()
-                if layerLenght > 2: psActionScript.delHideLayer()
+                if layerLenght > 1: psActionScript.delHideLayer()
                 psActionScript.selectAllLayer()
                 
                 if isCompress is True:
-                    if layerLenght > 2: psActionScript.mergeNew()
+                    if layerLenght > 1: psActionScript.mergeNew()
                     psActionScript.rasterizeLayer()
                     
-                psActionScript.selectLayerNameMAIN()
+                #psActionScript.selectLayerNameMAIN()
 
                 if isSRGB:psActionScript.converToSRGB()
                 
 
-                psActionScript.sharpen(sharpenLevel)
+                #psActionScript.sharpen(sharpenLevel)
     
                     
                 if isCompress is True: psActionScript.toSmartObject()
 
-                if isLayerSet: psActionScript.selectLayerNameMAIN()
-                else: psActionScript.selectLayerNameMAIN()
+                # if isLayerSet: psActionScript.selectLayerNameMAIN()
+                # else: psActionScript.selectLayerNameMAIN()
                 
                 # Crop Documents
                 doc = ps.app.activeDocument

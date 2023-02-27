@@ -92,12 +92,13 @@ def delBackgroundLayer():
         function jsx(){
             doc = app.activeDocument
             layers=doc.layers
+            firstLayer = layers[layers.length-1]
             
-            if(layers[layers.length-1].isBackgroundLayer){
+            if(firstLayer.isBackgroundLayer){
             
                 l = doc.artLayers.add()
                 l.name="MAIN"
-                doc.activeLayer = layers[layers.length-1]
+                doc.activeLayer = firstLayer
 
                 var desc1 = new ActionDescriptor();
                 var ref1 = new ActionReference();
@@ -109,7 +110,6 @@ def delBackgroundLayer():
                 executeAction( charIDToTypeID( "Dlt " ), desc1, DialogModes.NO );
 
                 }
-
         }
 
         app.activeDocument.suspendHistory ("DeleteBG", "jsx()")
