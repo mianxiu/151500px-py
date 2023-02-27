@@ -34,6 +34,18 @@ EXPORT_DIR_NAME = '--EXPORT'
 
 PATH_LIST_TEXT = ''
 
+SHARPEN_LEVEL_ICON = {
+        1:"🔼",
+        2:"🔼",
+        3:"🔼",
+        4:"🔼",
+        5:"🔼",
+        6:"🔼",
+        7:"🔼",
+        8:"🔼",
+        9:"🔼"
+    }
+
 def createFolder(pathOrPathList):
     
     print("wait for create",pathOrPathList)
@@ -260,6 +272,9 @@ class MainWindow(QMainWindow):
         getFileBtn = QPushButton("🅿️ 选PSB/PSD/TIFF文件")
         getFileBtn.clicked.connect(FileBtn)
         
+        
+
+
 
         def delItems():
             global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
@@ -281,29 +296,45 @@ class MainWindow(QMainWindow):
             listPsd.clear()
             listPsd.addItems(EXPORT_FILE_PATH_LIST)
         
-        def sharpenItem():
+        def addSharpenLv():
             itemIndexs = listPsd.selectedIndexes()
             for index in itemIndexs:
                 i = index.row()
-                NEED_SHARPEN_ITEM_DICT[i] = 1
+                l = NEED_SHARPEN_ITEM_DICT[i]
+                if l<3 : 
+                    NEED_SHARPEN_ITEM_DICT[i] = l+1
+                    listPsd.item(i).setText(listPsd.item(i).text()+SHARPEN_LEVEL_ICON[NEED_SHARPEN_ITEM_DICT[i]])
                 
             print(NEED_SHARPEN_ITEM_DICT)
         
+                
+        def delSharpenLv():
+            itemIndexs = listPsd.selectedIndexes()
+            for index in itemIndexs:
+                i = index.row()
+                l = NEED_SHARPEN_ITEM_DICT[i]
+                if l>0 : 
+                    NEED_SHARPEN_ITEM_DICT[i] = l-1
+                    listPsd.item(i).setText(listPsd.item(i).text()[:-1])
+            print(NEED_SHARPEN_ITEM_DICT)
         def contextMenuEvent(position):
             font =QFont()
             font.setPixelSize(12)
-            
             context = QMenu()
             context.setFont(font)
     
             d = QAction("删除路径")
-            d.setIcon(QIcon(":/del"))
-            e = QAction("附加1层高反差")
-            e.triggered.connect(sharpenItem)
+            d.setIconText("'🗑️")
+            e = QAction("⬆️附加1层高反差")
+   
+            t = QAction("⬇️减去1层高反差")
+            e.triggered.connect(addSharpenLv)
             d.triggered.connect(delItems)
+            t.triggered.connect(delSharpenLv)
             
             context.addAction(d)
             context.addAction(e)
+            context.addAction(t)
             context.exec(listPsd.mapToGlobal(position))
 
         listPsd = QListWidget()
@@ -399,7 +430,7 @@ class MainWindow(QMainWindow):
                 elif c[0] == False:
                     listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
                 else:
-                    print("restart photoshop")
+                    listPsd.item(i).setText('❓'+listPsd.item(i).text())
                 QApplication.processEvents()
               
             if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():

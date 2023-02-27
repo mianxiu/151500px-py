@@ -142,8 +142,9 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 if isSRGB:psActionScript.converToSRGB()
                 
 
-                #psActionScript.sharpen(sharpenLevel)
-    
+                if sharpenLevel>0:
+                    psActionScript.sharpen(sharpenLevel)
+                    psActionScript.mergeVis()
                     
                 if isCompress is True: psActionScript.toSmartObject()
 

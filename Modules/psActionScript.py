@@ -233,11 +233,18 @@ def toSmartObject():
     """
     app.doJavaScript(jsx)
 
+def mergeVis():
+    jsx="""
+    var idMrgV = charIDToTypeID( "MrgV" );
+    executeAction( idMrgV, undefined, DialogModes.NO );
+"""
+    app.doJavaScript(jsx)
+
 def sharpen(sharpenLevel):
-    jsx=r"""
+    jsx='''
     function jsx(){
         
-            for(let i=0;i<"""+sharpenLevel+r"""+r;i++){
+            for(var i=0;i<=%s;i++){
                 
                 if(i==1){
                     executeAction( charIDToTypeID( "CpTL" ), undefined, DialogModes.NO );   
@@ -255,11 +262,29 @@ def sharpen(sharpenLevel):
                     desc2.putObject( charIDToTypeID( "T   " ), charIDToTypeID( "Lyr " ), desc3 );
                     executeAction( charIDToTypeID( "setd" ), desc2, DialogModes.NO );
                     
+                    // set activeLayer name
+                    var desc11 = new ActionDescriptor();
+                    var ref11 = new ActionReference();
+                    ref11.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                    desc11.putReference( charIDToTypeID( "null" ), ref11 );
+                    var desc21 = new ActionDescriptor();
+                    desc21.putString( charIDToTypeID( "Nm  " ), """MAIN""" );
+                    desc11.putObject( charIDToTypeID( "T   " ), charIDToTypeID( "Lyr " ), desc21 );
+                    executeAction( charIDToTypeID( "setd" ), desc11, DialogModes.NO );
+                    
                 }else if(i>1){
-                    executeAction( charIDToTypeID( "CpTL" ), undefined, DialogModes.NO );   
+                    executeAction( charIDToTypeID( "CpTL" ), undefined, DialogModes.NO ); 
+                    var desc11 = new ActionDescriptor();
+                    var ref11 = new ActionReference();
+                    ref11.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), charIDToTypeID( "Trgt" ) );
+                    desc11.putReference( charIDToTypeID( "null" ), ref11 );
+                    var desc21 = new ActionDescriptor();
+                    desc21.putString( charIDToTypeID( "Nm  " ), """MAIN""" );
+                    desc11.putObject( charIDToTypeID( "T   " ), charIDToTypeID( "Lyr " ), desc21 );
+                    executeAction( charIDToTypeID( "setd" ), desc11, DialogModes.NO );
                             }
                     }              
-            }
-        app.activeDocument.suspendHistory ("sharpen", "jsx()")
-    """
+            }  
+        app.activeDocument.suspendHistory ("Sharpen", "jsx()")
+    '''%(sharpenLevel)
     app.doJavaScript(jsx)
