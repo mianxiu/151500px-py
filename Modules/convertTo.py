@@ -45,6 +45,7 @@ def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
 
 def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0):
 
+    
     PSBFilePath = filePath
 
     if cropBaseSize<1500 or cropBaseSize>10000: cropBaseSize = 1500
@@ -56,6 +57,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
         with Session(PSBFilePath, action="open") as ps:
 
             def compress(isLayerSet=True):
+                ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
+
                 psActionScript.unLockAllLayerExceptBG()
                 #
                 psActionScript.delBackgroundLayer()

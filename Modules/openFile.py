@@ -1,16 +1,6 @@
 # file: file_dialog.py
 #!/usr/bin/python
 
-"""
-ZetCode PyQt6 tutorial
-
-In this example, we select a file with a
-QFileDialog and display its contents
-in a QTextEdit.
-
-Author: Jan Bodnar
-Website: zetcode.com
-"""
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu)
@@ -163,7 +153,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("151500PX-Export")
+        self.setWindowTitle("151500PX-Export beta 20230228")
         
         folderBtn = QPushButton("📂 选取文件夹")
         isTraverseBtn = QCheckBox("⚠️包含子文件夹")
@@ -430,7 +420,7 @@ class MainWindow(QMainWindow):
                 elif c[0] == False:
                     listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
                 else:
-                    listPsd.item(i).setText('❓'+listPsd.item(i).text())
+                    listPsd.item(i).setText('❓ '+listPsd.item(i).text())
                 QApplication.processEvents()
               
             if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
