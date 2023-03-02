@@ -177,7 +177,7 @@ class MainWindow(QMainWindow):
             elif os.path.isdir(p):
                 print("is dir:",p)
                 getFiles(p)
-        
+                      
         self.listPsdRfresh()
     
     def listPsdRfresh(self):
@@ -191,7 +191,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
-        self.setWindowTitle("151500PX-Export beta 20230228")
+        self.setWindowTitle("151500PX-Export beta 20230303")
         
         folderBtn = QPushButton("📂 选取文件夹")
         isTraverseBtn = QCheckBox("⚠️包含子文件夹")
