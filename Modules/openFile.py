@@ -147,12 +147,50 @@ def updateSharpenList():
 class ListWeight(QListWidget):
     def __init__(self):
         super().__init__()
+        
 
 class MainWindow(QMainWindow):
+    def dragEnterEvent(self, event):
+        print("drage-enter")
+        if event.mimeData().hasUrls():
+            print('has urls')
+            event.accept()
+        else:
+            event.ignore()
+            
+    def dropEvent(self, event):
+        clearExportPathList()
+        #lines=[]
+        global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
+        
+        for url in event.mimeData().urls():
+            #lines.append('dropped: %r' % url.toLocalFile())
+            p = url.toLocalFile()
+            if os.path.isfile(p):   
+                exportDirPathCache =os.path.join(os.path.split(p)[0],EXPORT_DIR_NAME)
+                exportFilePathCache= p
 
+                EXPORT_DIR_PATH_LIST.append(exportDirPathCache)
+                EXPORT_FILE_PATH_LIST.append(exportFilePathCache)
+                
+                print("is file:",p,exportDirPathCache)
+            elif os.path.isdir(p):
+                print("is dir:",p)
+                getFiles(p)
+        
+        self.listPsdRfresh()
+    
+    def listPsdRfresh(self):
+        global NEED_SHARPEN_ITEM_DICT
+        updateSharpenList()
+        self.listPsd.setEnabled(True)
+        self.listPsd.clear()
+        self.listPsd.addItems(EXPORT_FILE_PATH_LIST) 
+        
+        
     def __init__(self):
         super().__init__()
-
+        self.setAcceptDrops(True)
         self.setWindowTitle("151500PX-Export beta 20230228")
         
         folderBtn = QPushButton("📂 选取文件夹")
@@ -162,9 +200,9 @@ class MainWindow(QMainWindow):
         tipBtn.setMaximumWidth(50)
         
 
-        
 
-        def insertAtn():
+
+        def insertAtn(self):
             dir = QTemporaryDir()
             if dir.isValid():
                 p = os.path.join(dir.path(),'20230221.atn')
@@ -185,11 +223,7 @@ class MainWindow(QMainWindow):
             if res == QMessageBox.Ok:
                 print(res)
                 insertAtn()
-                
-
-
-        
-        
+                    
         insertPhotoshopAtnBtn = QPushButton("📝 导入动作")
         insertPhotoshopAtnBtn.setToolTip("写入初始化MAIN动作（PS内打开动作面板）")
         insertPhotoshopAtnBtn.setMaximumWidth(80)
@@ -224,30 +258,25 @@ class MainWindow(QMainWindow):
         
         
         
-        def listPsdRfresh():
-            global NEED_SHARPEN_ITEM_DICT
-            updateSharpenList()
-            listPsd.setEnabled(True)
-            listPsd.clear()
-            listPsd.addItems(EXPORT_FILE_PATH_LIST) 
+
         
         def FolderBtn():
             clearExportPathList()
             print("Traverse:",isTraverseBtn.isChecked())
             showFolderDialog(isTraverseBtn.isChecked())
-            listPsdRfresh()
+            self.listPsdRfresh()
             # output log
-            print("LogsWindow:",listPsd.height(),len(EXPORT_DIR_PATH_LIST))
+            print("LogsWindow:",self.listPsd.height(),len(EXPORT_DIR_PATH_LIST))
         
         # get more files
         def GetMoreFileBtn():
             showFilesDialog()
             DeduplicationExportPathList()
-            listPsdRfresh()
+            self.listPsdRfresh()
         def FileBtn():        
             clearExportPathList()
             showFilesDialog()
-            listPsdRfresh()
+            self.listPsdRfresh()
             
         folderBtn.clicked.connect(FolderBtn)
         
@@ -269,7 +298,7 @@ class MainWindow(QMainWindow):
         def delItems():
             global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
             
-            itemIndexs = listPsd.selectedIndexes()
+            itemIndexs = self.listPsd.selectedIndexes()
             print(len(itemIndexs))
             dirPathDict = { i : EXPORT_DIR_PATH_LIST[i] for i in range(0, len(EXPORT_DIR_PATH_LIST) ) }
             filePathDict = { i : EXPORT_FILE_PATH_LIST[i] for i in range(0, len(EXPORT_FILE_PATH_LIST) ) }
@@ -283,29 +312,29 @@ class MainWindow(QMainWindow):
             EXPORT_DIR_PATH_LIST = list(dirPathDict.values())
             EXPORT_FILE_PATH_LIST = list(filePathDict.values())
             
-            listPsd.clear()
-            listPsd.addItems(EXPORT_FILE_PATH_LIST)
+            self.listPsd.clear()
+            self.listPsd.addItems(EXPORT_FILE_PATH_LIST)
         
         def addSharpenLv():
-            itemIndexs = listPsd.selectedIndexes()
+            itemIndexs = self.listPsd.selectedIndexes()
             for index in itemIndexs:
                 i = index.row()
                 l = NEED_SHARPEN_ITEM_DICT[i]
                 if l<3 : 
                     NEED_SHARPEN_ITEM_DICT[i] = l+1
-                    listPsd.item(i).setText(listPsd.item(i).text()+SHARPEN_LEVEL_ICON[NEED_SHARPEN_ITEM_DICT[i]])
+                    self.listPsd.item(i).setText(self.listPsd.item(i).text()+SHARPEN_LEVEL_ICON[NEED_SHARPEN_ITEM_DICT[i]])
                 
             print(NEED_SHARPEN_ITEM_DICT)
         
                 
         def delSharpenLv():
-            itemIndexs = listPsd.selectedIndexes()
+            itemIndexs = self.listPsd.selectedIndexes()
             for index in itemIndexs:
                 i = index.row()
                 l = NEED_SHARPEN_ITEM_DICT[i]
                 if l>0 : 
                     NEED_SHARPEN_ITEM_DICT[i] = l-1
-                    listPsd.item(i).setText(listPsd.item(i).text()[:-1])
+                    self.listPsd.item(i).setText(self.listPsd.item(i).text()[:-1])
             print(NEED_SHARPEN_ITEM_DICT)
         def contextMenuEvent(position):
             font =QFont()
@@ -325,12 +354,12 @@ class MainWindow(QMainWindow):
             context.addAction(d)
             context.addAction(e)
             context.addAction(t)
-            context.exec(listPsd.mapToGlobal(position))
+            context.exec(self.listPsd.mapToGlobal(position))
 
-        listPsd = QListWidget()
-        listPsd.setSelectionMode(QListWidget.ExtendedSelection)
-        listPsd.setContextMenuPolicy(Qt.CustomContextMenu)
-        listPsd.customContextMenuRequested.connect(contextMenuEvent)
+        self.listPsd = QListWidget()
+        self.listPsd.setSelectionMode(QListWidget.ExtendedSelection)
+        self.listPsd.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.listPsd.customContextMenuRequested.connect(contextMenuEvent)
 
         
         
@@ -369,7 +398,7 @@ class MainWindow(QMainWindow):
 
         
         def compress():
-            listPsd.setEnabled(False)
+            self.listPsd.setEnabled(False)
 
             global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
 
@@ -409,18 +438,18 @@ class MainWindow(QMainWindow):
                 if c[0] == True:
 
                     if c[1]["IS_MAIN_SET"]:
-                        listPsd.item(i).setText(compressSuccessTextIcon+listPsd.item(i).text())
+                        self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
                     elif c[1]["IS_ANYONE_SET"]:
-                        listPsd.item(i).setText(compressAnyoneSuccessTextIcon+listPsd.item(i).text())
+                        self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
                     elif c[1]["IS_MAIN_LAYER"]:
-                        listPsd.item(i).setText(compressMainLayerTextIcon+listPsd.item(i).text())
+                        self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
                     elif c[1]["IS_NOT_MAIN"]:
-                        listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
+                        self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
                     
                 elif c[0] == False:
-                    listPsd.item(i).setText(compressFaileTextIcon+listPsd.item(i).text())
+                    self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
                 else:
-                    listPsd.item(i).setText('❓ '+listPsd.item(i).text())
+                    self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
                 QApplication.processEvents()
               
             if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
@@ -519,7 +548,7 @@ class MainWindow(QMainWindow):
         fileLayout.addWidget(getFileBtn)
         fileLayout.addWidget(getMoreFileBtn)
         layout.addLayout(fileLayout)
-        layout.addWidget(listPsd)
+        layout.addWidget(self.listPsd)
         
         layout2 = QHBoxLayout()
         layout2.addWidget(isSRGB)
@@ -566,6 +595,9 @@ class MainWindow(QMainWindow):
 
 
 
+
+        
+        
 def openFile():
 
     app = QApplication(sys.argv)
@@ -581,7 +613,6 @@ def openFile():
         localServer.listen(serverName)
 
         window = MainWindow()
-
         font = QFont()
         font.setPixelSize(12)
         window.setFont(font)
