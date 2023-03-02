@@ -8,8 +8,8 @@ from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
 from PySide6.QtCore import QTemporaryDir,QFile,Qt
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
-import convertTo
-import psActionScript
+import Modules.convertTo as convertTo
+import Modules.psActionScript as psActionScript
 import Modules.rc_resources as rc_resources
 
 
@@ -565,7 +565,8 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(widget)
 
 
-try:
+
+def openFile():
 
     app = QApplication(sys.argv)
     serverName = "151500px-export-server"
@@ -589,6 +590,11 @@ try:
         window.show()
 
         app.exec()
-except:
-    print("someting has wrrong")
-    pass
+
+openFile()
+
+# try:
+#     openFile()
+# except:
+#     print("someting has wrrong")
+#     pass

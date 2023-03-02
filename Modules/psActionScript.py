@@ -1,5 +1,11 @@
 import photoshop.api as ps
-app = ps.Application()
+try:
+    app = ps.Application()
+except Exception as e:
+    print("can't connect to photoshop",e)
+    exit()
+else:
+    print("connect to photoshop")
 
 def rasterizeLayer():
     desc1 = ps.ActionDescriptor();
@@ -17,6 +23,7 @@ def converToSRGB():
 
 def selectAllLayer():
     desc3 = ps.ActionDescriptor();
+
     ref3 = ps.ActionReference();
     ref3.putEnumerated( app.charIDToTypeID( "Lyr " ), app.charIDToTypeID( "Ordn" ), app.charIDToTypeID( "Trgt" ) );
     desc3.putReference( app.charIDToTypeID( "null" ), ref3 );
