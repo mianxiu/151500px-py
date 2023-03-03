@@ -5,7 +5,9 @@ except Exception as e:
     print("can't connect to photoshop",e)
     exit()
 else:
+    app = ps.Application()
     print("connect to photoshop")
+    pass
 
 def rasterizeLayer():
     desc1 = ps.ActionDescriptor();

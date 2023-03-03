@@ -302,7 +302,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
         
 
 
-    try:
+    try:   
        global IS_MAIN_TYPE
        IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
        c = open()

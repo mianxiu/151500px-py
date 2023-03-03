@@ -3,14 +3,15 @@
 
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
-        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu)
+        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog)
 from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
-from PySide6.QtCore import QTemporaryDir,QFile,Qt
+from PySide6.QtCore import QTemporaryDir,QFile,Qt,QProcess
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
-import Modules.convertTo as convertTo
-import Modules.psActionScript as psActionScript
+
 import Modules.rc_resources as rc_resources
+
+
 
 
 SELECT_FOLDER_PATH = ''
@@ -144,10 +145,7 @@ def updateSharpenList():
     for i in range(len(EXPORT_FILE_PATH_LIST)):
         NEED_SHARPEN_ITEM_DICT[i] = 0
         
-class ListWeight(QListWidget):
-    def __init__(self):
-        super().__init__()
-        
+
 
 class MainWindow(QMainWindow):
     def dragEnterEvent(self, event):
@@ -200,9 +198,8 @@ class MainWindow(QMainWindow):
         tipBtn.setMaximumWidth(50)
         
 
-
-
-        def insertAtn(self):
+        def insertAtn():
+            import Modules.psActionScript as psActionScript
             dir = QTemporaryDir()
             if dir.isValid():
                 p = os.path.join(dir.path(),'20230221.atn')
@@ -414,6 +411,8 @@ class MainWindow(QMainWindow):
             compressMainLayerTextIcon = "🟩 "
             compressFaileTextIcon = "⛔ "
 
+            import Modules.convertTo as convertTo
+            
             for i in range(listLength):
 
                 # i don't know why need to write 2 events
@@ -462,6 +461,8 @@ class MainWindow(QMainWindow):
 
             clearExportPathList()
             
+        def compressProcess():
+            return
             
 
         compressText = "导出"
@@ -622,10 +623,11 @@ def openFile():
 
         app.exec()
 
-openFile()
+#openFile()
 
-# try:
-#     openFile()
-# except:
-#     print("someting has wrrong")
-#     pass
+try:
+    openFile()
+
+except:
+    print("someting has wrrong")
+    pass
