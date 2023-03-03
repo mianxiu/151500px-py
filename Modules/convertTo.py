@@ -65,18 +65,26 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
                 if isLayerSet : psActionScript.selectLaySetNameMAIN()
                 else:
-                    psActionScript.selectLayerNameMAIN()
-                    p = ps.active_document.activeLayer
-                    if p.name == "MAIN" and p.kind == 17:
+                    s = ps.active_document.activeLayer
+                    if s.name == MAIN and s.kind == 17:
+                        psActionScript.selectLayerNameMAIN()
                         pass
                     else:
-                        l = ps.active_document.layers
+                        l = ps.active_document.artLayers
                         for i in l:
-                            if i.name == "MAIN" and i.kind == 17:
+                            # check is smartobject
+                            if not( i.name == MAIN and i.kind == 17):     
                                 IS_MAIN_TYPE["IS_MAIN_LAYER"] = False
                                 IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                                if isCloseFile : ps.active_document.close()
                                 return False
+                            elif i.name == MAIN and not i.kind == 17:
+                                i.name = "__"+i.name
+                            else:
+                                psActionScript.selectLayerNameMAIN()
+                                break
                         
+                                
                 
                 ps.echo("Has MAIN")
                 
