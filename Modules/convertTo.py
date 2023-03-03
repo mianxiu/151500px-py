@@ -64,7 +64,19 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 psActionScript.delBackgroundLayer()
 
                 if isLayerSet : psActionScript.selectLaySetNameMAIN()
-                else: psActionScript.selectLayerNameMAIN()
+                else:
+                    psActionScript.selectLayerNameMAIN()
+                    p = ps.active_document.activeLayer
+                    if p.name == "MAIN" and p.kind == 17:
+                        pass
+                    else:
+                        l = ps.active_document.layers
+                        for i in l:
+                            if i.name == "MAIN" and i.kind == 17:
+                                IS_MAIN_TYPE["IS_MAIN_LAYER"] = False
+                                IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                                return False
+                        
                 
                 ps.echo("Has MAIN")
                 
@@ -264,8 +276,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         return False
                 else:
                     psActionScript.selectLayerNameMAIN()
+                    # l = ps.active_document.activeLayer
+                    # print("layer kind",l.kind)
+                    # if l.kind ==17:
                     IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
                     compress(False)
+
   
             else:
                 print(3)
