@@ -103,8 +103,8 @@ def delBackgroundLayer():
             
             if(firstLayer.isBackgroundLayer){
             
-                l = doc.artLayers.add()
-                l.name="MAIN"
+                //l = doc.artLayers.add()
+                //l.name="MAIN"
                 doc.activeLayer = firstLayer
 
                 var desc1 = new ActionDescriptor();
