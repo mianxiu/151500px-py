@@ -55,8 +55,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
     def open():
             
         with Session(PSBFilePath, action="open") as ps:
+            
+            ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
 
             def compress(isLayerSet=True):
+                
                 ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
 
                 psActionScript.unLockAllLayerExceptBG()
