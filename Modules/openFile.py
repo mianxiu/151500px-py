@@ -5,7 +5,7 @@
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
         QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog)
 from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
-from PySide6.QtCore import QTemporaryDir,QFile,Qt,QProcess
+from PySide6.QtCore import QTemporaryDir,QFile,Qt,QThread,Signal
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
 
@@ -36,6 +36,15 @@ SHARPEN_LEVEL_ICON = {
         8:"🔼",
         9:"🔼"
     }
+
+# class Work(QThread):
+#     _signal =Signal(int)
+    
+#     def __init__(self):
+#         super().__init__()
+#     def run(self):
+#         #MainWindow.compress(MainWindow)
+#         self._signal.emit()
 
 def createFolder(pathOrPathList):
     
@@ -148,6 +157,7 @@ def updateSharpenList():
 
 
 class MainWindow(QMainWindow):
+    
     def dragEnterEvent(self, event):
         print("drage-enter")
         if event.mimeData().hasUrls():
@@ -185,7 +195,76 @@ class MainWindow(QMainWindow):
         self.listPsd.clear()
         self.listPsd.addItems(EXPORT_FILE_PATH_LIST) 
         
-        
+    def compress(self):
+            self.setEnabled(False)
+
+            self.listPsd.setEnabled(False)
+
+            global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
+
+            createFolder(EXPORT_DIR_PATH_LIST)
+
+            print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
+            
+    
+            listLength = len(EXPORT_FILE_PATH_LIST)
+
+            compressSuccessTextIcon = "✅ "
+            compressAnyoneSuccessTextIcon = "🟨 "
+            compressMainLayerTextIcon = "🟩 "
+            compressFaileTextIcon = "⛔ "
+
+            import Modules.convertTo as convertTo
+            
+            for i in range(listLength):
+
+                # i don't know why need to write 2 events
+                QApplication.processEvents()
+                
+    
+                c = convertTo.exportFile(isSRGB=self.isSRGB.isChecked(),
+                isCloseFile=self.isCloseFileBtn.isChecked(),
+                filePath=EXPORT_FILE_PATH_LIST[i],
+                exportPath=EXPORT_DIR_PATH_LIST[i],
+                isSaveJPG=self.isSaveJpg.isChecked(),
+                isSaveTIFF=self.isSaveTiff.isChecked(),
+                cropBaseSize=int(self.clipWidthText.text()),
+                paddingSize=int(self.paddingText.text()),
+                isAnyoneSets=self.isAnyoneFirstSets.isChecked(),
+                isCompress=self.isCompressBtn.isChecked(),
+                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
+                )
+
+                
+                
+                if c[0] == True:
+
+                    if c[1]["IS_MAIN_SET"]:
+                        self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_ANYONE_SET"]:
+                        self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_MAIN_LAYER"]:
+                        self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_NOT_MAIN"]:
+                        self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+                    
+                elif c[0] == False:
+                    self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+                else:
+                    self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
+                QApplication.processEvents()
+              
+            if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
+                print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
+                convertTo.exportJpg2Zip()
+
+            
+            # open export folder
+            os.startfile(EXPORT_DIR_PATH_LIST[0])
+
+            clearExportPathList()
+            self.setEnabled(True)
+
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
@@ -227,7 +306,7 @@ class MainWindow(QMainWindow):
         insertPhotoshopAtnBtn.clicked.connect(loadPhotoshopAtn)
         
 
-        isAnyoneFirstSets = QCheckBox("批量初始化")
+        self.isAnyoneFirstSets = QCheckBox("批量初始化")
         
 
         def openTip():
@@ -363,139 +442,75 @@ class MainWindow(QMainWindow):
         clipOnlyInt = QIntValidator(1500,10000)
 
         clipWidthLabel = QLabel('输出宽高')
-        clipWidthText = QLineEdit('1500')
-        clipWidthText.setValidator(clipOnlyInt)
-        clipWidthText.setToolTip("范围：1500-10000（默认：1500）")
+        self.clipWidthText = QLineEdit('1500')
+        self.clipWidthText.setValidator(clipOnlyInt)
+        self.clipWidthText.setToolTip("范围：1500-10000（默认：1500）")
 
         paddingOnlyInt = QIntValidator(0,200)
-        paddingTextLabel = QLabel('内边距')
-        paddingText = QLineEdit('10')
-        paddingText.setToolTip("范围：0-200（默认：10）")
-        paddingText.setValidator(paddingOnlyInt)
+        self.paddingTextLabel = QLabel('内边距')
+        self.paddingText = QLineEdit('10')
+        self.paddingText.setToolTip("范围：0-200（默认：10）")
+        self.paddingText.setValidator(paddingOnlyInt)
         
         clipWidth_height = QHBoxLayout()
         clipWidth_height.addWidget(clipWidthLabel)
-        clipWidth_height.addWidget(clipWidthText)
+        clipWidth_height.addWidget(self.clipWidthText)
         
         paddingNum =QHBoxLayout()
-        paddingNum.addWidget(paddingTextLabel)
-        paddingNum.addWidget(paddingText)
+        paddingNum.addWidget(self.paddingTextLabel)
+        paddingNum.addWidget(self.paddingText)
         
         
-        isSRGB = QCheckBox("转换成sRGB配置")
-        isSRGB.setChecked(True)
+        self.isSRGB = QCheckBox("转换成sRGB配置")
+        self.isSRGB.setChecked(True)
         
         isSharpen = QCheckBox("锐化TIFF")
         isSharpen.setChecked(False)
   
-        isCompressBtn = QCheckBox("压缩")
-        isCompressBtn.setChecked(True)
-        isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪")
+        self.isCompressBtn = QCheckBox("压缩")
+        self.isCompressBtn.setChecked(True)
+        self.isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪")
         
-
         
-        def compress():
-            self.listPsd.setEnabled(False)
-
-            global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
-
-            createFolder(EXPORT_DIR_PATH_LIST)
-
-            print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
-            
-    
-            listLength = len(EXPORT_FILE_PATH_LIST)
-
-            compressSuccessTextIcon = "✅ "
-            compressAnyoneSuccessTextIcon = "🟨 "
-            compressMainLayerTextIcon = "🟩 "
-            compressFaileTextIcon = "⛔ "
-
-            import Modules.convertTo as convertTo
-            
-            for i in range(listLength):
-
-                # i don't know why need to write 2 events
-                QApplication.processEvents()
-                
-    
-                c = convertTo.exportFile(isSRGB.isChecked(),
-                isCompressBtn.isChecked(),
-                EXPORT_FILE_PATH_LIST[i],
-                EXPORT_DIR_PATH_LIST[i],
-                isSaveJPG=isSaveJpg.isChecked(),
-                isSaveTIFF=isSaveTiff.isChecked(),
-                cropBaseSize=int(clipWidthText.text()),
-                paddingSize=int(paddingText.text()),
-                isAnyoneSets=isAnyoneFirstSets.isChecked(),
-                isCloseFile=isCloseFile.isChecked(),
-                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
-                )
-
-                
-                
-                if c[0] == True:
-
-                    if c[1]["IS_MAIN_SET"]:
-                        self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_ANYONE_SET"]:
-                        self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_MAIN_LAYER"]:
-                        self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_NOT_MAIN"]:
-                        self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-                    
-                elif c[0] == False:
-                    self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-                else:
-                    self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
-                QApplication.processEvents()
-              
-            if isCompressJpg2zip.isChecked() and not isAnyoneFirstSets.isChecked():
-                print(isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
-                convertTo.exportJpg2Zip()
-
-            
-            # open export folder
-            os.startfile(EXPORT_DIR_PATH_LIST[0])
-
-            clearExportPathList()
-            
-        def compressProcess():
+        # photoshopProgress = QProgressDialog("🅿️ 等待启动Photoshop...",None,0,0,self)
+        # photoshopProgress.setWindowTitle("🅿️ 等待启动Photoshop...")
+        # work = Work()
+        def compressProgress(self):
             return
+            # work.start()
             
-
+            
         compressText = "导出"
         compressBtn = QPushButton(compressText)
 
-        compressBtn.clicked.connect(compress)
+        compressBtn.clicked.connect(self.compress)
         
         def justInitMainSets():
 
             def gray():
                 isTraverseBtn.setDisabled(True)
-                isSRGB.setDisabled(True)
+                self.isSRGB.setDisabled(True)
                 isSharpen.setDisabled(True)
-                isCompressBtn.setDisabled(True)
-                isCompressJpg2zip.setDisabled(True)
-                isSaveJpg.setDisabled(True)
-                isSaveTiff.setDisabled(True)
-                clipWidthText.setDisabled(True)
-                paddingText.setDisabled(True)
+                self.isCompressBtn.setDisabled(True)
+                self.isCompressJpg2zip.setDisabled(True)
+                self.isSaveJpg.setDisabled(True)
+                self.isSaveTiff.setDisabled(True)
+                self.clipWidthText.setDisabled(True)
+                self.paddingText.setDisabled(True)
                 compressBtn.setText("😨 导出") 
 
             def default():
                 isTraverseBtn.setDisabled(False)
-                isSRGB.setDisabled(False)
+                self.isSRGB.setDisabled(False)
                 isSharpen.setDisabled(False)
-                isCompressBtn.setDisabled(False)
-                isCompressJpg2zip.setDisabled(False)
-                isSaveJpg.setDisabled(False)
-                isSaveTiff.setDisabled(False)
-                clipWidthText.setDisabled(False)
-                paddingText.setDisabled(False)
+                self.isCompressBtn.setDisabled(False)
+                self.isCompressJpg2zip.setDisabled(False)
+                self.isSaveJpg.setDisabled(False)
+                self.isSaveTiff.setDisabled(False)
+                self.clipWidthText.setDisabled(False)
+                self.paddingText.setDisabled(False)
                 compressBtn.setText(compressText)
-            if isAnyoneFirstSets.isChecked():
+            if self.isAnyoneFirstSets.isChecked():
                 gray()
             else: 
                 default()
@@ -506,14 +521,14 @@ class MainWindow(QMainWindow):
         switchJustInitMainSetsBtnText2 = "📦 正常模式"
         
         def switchJustInitMainSets():
-            if not isAnyoneFirstSets.isChecked():
-                    isAnyoneFirstSets.setChecked(True)
+            if not self.isAnyoneFirstSets.isChecked():
+                    self.isAnyoneFirstSets.setChecked(True)
                     switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText1)
             else:
-                    isAnyoneFirstSets.setChecked(False)
+                    self.isAnyoneFirstSets.setChecked(False)
                     switchJustInitMainSetsBtn.setText(switchJustInitMainSetsBtnText2)
                     
-        isAnyoneFirstSets.toggled.connect(justInitMainSets)
+        self.isAnyoneFirstSets.toggled.connect(justInitMainSets)
         
         switchJustInitMainSetsBtn = QPushButton(switchJustInitMainSetsBtnText2)
         switchJustInitMainSetsBtn.clicked.connect(switchJustInitMainSets)
@@ -521,10 +536,10 @@ class MainWindow(QMainWindow):
         layout1.addWidget(switchJustInitMainSetsBtn)
         
         
-        isCloseFile = QCheckBox("自动关闭文档")
-        isCloseFile.setChecked(True)
+        self.isCloseFileBtn = QCheckBox("自动关闭文档")
+        self.isCloseFileBtn.setChecked(True)
         settingVbox = QVBoxLayout()
-        settingVbox.addWidget(isCloseFile)
+        settingVbox.addWidget(self.isCloseFileBtn)
         settingDialog =QDialog()
         settingDialog.setLayout(settingVbox)
         settingDialog.setWindowTitle("选项")
@@ -552,14 +567,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.listPsd)
         
         layout2 = QHBoxLayout()
-        layout2.addWidget(isSRGB)
+        layout2.addWidget(self.isSRGB)
         # shrpen
         #layout2.addWidget(isSharpen)
         
-        isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
-        isCompressJpg2zip.setChecked(True)
-        layout2.addWidget(isCompressBtn)
-        layout2.addWidget(isCompressJpg2zip)
+        self.isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
+        self.isCompressJpg2zip.setChecked(True)
+        layout2.addWidget(self.isCompressBtn)
+        layout2.addWidget(self.isCompressJpg2zip)
 
         layout3 = QHBoxLayout()
         layout3.addLayout(clipWidth_height)
@@ -571,17 +586,17 @@ class MainWindow(QMainWindow):
         
         saveLabel = QLabel("导出格式")
         saveLabel.setFixedWidth(50)
-        isSaveJpg = QCheckBox("JPG")
-        isSaveJpg.setChecked(True)
-        isSaveJpg.setFixedWidth(40)
-        isSaveTiff = QCheckBox("TIFF")
-        isSaveTiff.setChecked(True)
-        isSaveTiff.setFixedWidth(50)
+        self.isSaveJpg = QCheckBox("JPG")
+        self.isSaveJpg.setChecked(True)
+        self.isSaveJpg.setFixedWidth(40)
+        self.isSaveTiff = QCheckBox("TIFF")
+        self.isSaveTiff.setChecked(True)
+        self.isSaveTiff.setFixedWidth(50)
         
         layout4=QHBoxLayout()
         layout4.addWidget(saveLabel)
-        layout4.addWidget(isSaveJpg)
-        layout4.addWidget(isSaveTiff)
+        layout4.addWidget(self.isSaveJpg)
+        layout4.addWidget(self.isSaveTiff)
         layout4.addWidget(compressBtn)
         
         
