@@ -627,7 +627,6 @@ def openFile():
 
 try:
     openFile()
-
 except:
     print("someting has wrrong")
     pass

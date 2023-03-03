@@ -6,6 +6,7 @@ except Exception as e:
     exit()
 else:
     app = ps.Application()
+    app.displayDialogs = app.displayDialogs.DisplayNoDialogs
     print("connect to photoshop")
     pass
 

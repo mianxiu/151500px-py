@@ -3,6 +3,8 @@
 from datetime import datetime
 import os,zipfile
 import psActionScript
+# import photoshop.api as ps
+
 
 
 # Import third-party modules
@@ -56,11 +58,9 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
         with Session(PSBFilePath, action="open") as ps:
             
-            ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
-
             def compress(isLayerSet=True):
                 
-                ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
+                #ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
 
                 psActionScript.unLockAllLayerExceptBG()
                 #
