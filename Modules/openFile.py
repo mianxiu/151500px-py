@@ -37,14 +37,74 @@ SHARPEN_LEVEL_ICON = {
         9:"🔼"
     }
 
-# class Work(QThread):
-#     _signal =Signal(int)
-    
-#     def __init__(self):
-#         super().__init__()
-#     def run(self):
-#         #MainWindow.compress(MainWindow)
-#         self._signal.emit()
+class Work(QThread):
+
+    def __init__(self,_isSRGB,_isCloseFile,_filePath,_exportPath,_isSaveJPG,
+                 _isSaveTiff,_cropBaseSize,_paddingSize,_isAnyoneSets,_isCompress,_sharpenLevel):
+        super.__init__()
+        self.__isSRGB = _isSRGB
+        self.__isCloseFileBtn = _isCloseFile
+        self.__filePath = _filePath
+        self.__exportPath = _exportPath
+        self.__isSaveJPG = _isSaveJPG
+        self.__isSaveTiff = _isSaveTiff
+        self.__cropBaseSize = _cropBaseSize
+        self.__paddingSize = _paddingSize
+        self.__isAnyoneSets = _isAnyoneSets
+        self.__isCompress = _isCompress
+        self.__sharpenLevel =_sharpenLevel
+    def run(self):
+   
+            listLength = len(EXPORT_FILE_PATH_LIST)
+
+            compressSuccessTextIcon = "✅ "
+            compressAnyoneSuccessTextIcon = "🟨 "
+            compressMainLayerTextIcon = "🟩 "
+            compressFaileTextIcon = "⛔ "
+
+            import Modules.convertTo as convertTo
+            
+            for i in range(listLength):
+
+                # i don't know why need to write 2 events
+                QApplication.processEvents()
+                
+                c = convertTo.exportFile(isSRGB=self.__isSRGB.isChecked(),
+                isCloseFile=self.__isCloseFileBtn.isChecked(),
+                filePath=self.__filePath,
+                exportPath=self.__exportPath,
+                isSaveJPG=self.__isSaveJPG,
+                isSaveTIFF=self.__isSaveTiff,
+                cropBaseSize=self.__cropBaseSize,
+                paddingSize=self.__paddingSize,
+                isAnyoneSets=self.__isAnyoneSets,
+                isCompress=self.__isCompress,
+                sharpenLevel=self.__sharpenLevel
+                )
+
+                
+                
+            #     if c[0] == True:
+
+            #         if c[1]["IS_MAIN_SET"]:
+            #             self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
+            #         elif c[1]["IS_ANYONE_SET"]:
+            #             self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
+            #         elif c[1]["IS_MAIN_LAYER"]:
+            #             self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
+            #         elif c[1]["IS_NOT_MAIN"]:
+            #             self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+                    
+            #     elif c[0] == False:
+            #         self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+            #     else:
+            #         self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
+            #     QApplication.processEvents()
+              
+            # if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
+            #     print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
+            #     convertTo.exportJpg2Zip()
+
 
 def createFolder(pathOrPathList):
     
@@ -205,58 +265,17 @@ class MainWindow(QMainWindow):
             createFolder(EXPORT_DIR_PATH_LIST)
 
             print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
+
+            def deleteProgress():
+                self.progressDialog.hide()
+                self.change_view("Active", 8)
             
-    
-            listLength = len(EXPORT_FILE_PATH_LIST)
-
-            compressSuccessTextIcon = "✅ "
-            compressAnyoneSuccessTextIcon = "🟨 "
-            compressMainLayerTextIcon = "🟩 "
-            compressFaileTextIcon = "⛔ "
-
-            import Modules.convertTo as convertTo
-            
-            for i in range(listLength):
-
-                # i don't know why need to write 2 events
-                QApplication.processEvents()
-                
-    
-                c = convertTo.exportFile(isSRGB=self.isSRGB.isChecked(),
-                isCloseFile=self.isCloseFileBtn.isChecked(),
-                filePath=EXPORT_FILE_PATH_LIST[i],
-                exportPath=EXPORT_DIR_PATH_LIST[i],
-                isSaveJPG=self.isSaveJpg.isChecked(),
-                isSaveTIFF=self.isSaveTiff.isChecked(),
-                cropBaseSize=int(self.clipWidthText.text()),
-                paddingSize=int(self.paddingText.text()),
-                isAnyoneSets=self.isAnyoneFirstSets.isChecked(),
-                isCompress=self.isCompressBtn.isChecked(),
-                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
-                )
-
-                
-                
-                if c[0] == True:
-
-                    if c[1]["IS_MAIN_SET"]:
-                        self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_ANYONE_SET"]:
-                        self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_MAIN_LAYER"]:
-                        self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
-                    elif c[1]["IS_NOT_MAIN"]:
-                        self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-                    
-                elif c[0] == False:
-                    self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-                else:
-                    self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
-                QApplication.processEvents()
-              
-            if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
-                print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
-                convertTo.exportJpg2Zip()
+            self.progressDialog = QProgressDialog("Please wait..", None, 0, 0, self)
+            # work compress thread
+            self.work = Work(_isSRGB=self.isSRGB.isCheckable())
+            # self.work.started(self.progressDialog.show())
+            # self.work.finished(deleteProgress)
+            self.work.start()
 
             
             # open export folder
