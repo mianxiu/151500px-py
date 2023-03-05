@@ -1,9 +1,0 @@
-desc1 =ps.ActionDescriptor();
-ref1 =ps.ActionReference();
-ref1.putName( ps.app.charIDToTypeID( "Lyr " ), "MAIN" );
-desc1.putReference( ps.app.charIDToTypeID( "null" ), ref1 );
-desc1.putBoolean( ps.app.charIDToTypeID( "MkVs" ), False );
-list1 =ps.ActionList();
-list1.putInteger( 53 );
-desc1.putList( ps.app.charIDToTypeID( "LyrI" ), list1 );
-ps.app.executeAction( ps.app.charIDToTypeID( "slct" ), desc1 );
