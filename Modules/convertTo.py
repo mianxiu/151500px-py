@@ -42,12 +42,140 @@ def exportFile(isSRGB=True,isCompress=True,soureFilePath=''):
 
             toSmartObject()
             
+<<<<<<< Updated upstream
+=======
+            def compress(isLayerSet=True):
+                #ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
+
+                psActionScript.unLockAllLayerExceptBG()
+                print("c2")
+                psActionScript.delBackgroundLayer()
+                print("c3")
+                if isLayerSet : 
+                    psActionScript.selectLaySetNameMAIN()
+                else:
+                    s = ps.active_document.activeLayer
+                    if s.name == MAIN and s.kind == 17:
+                        psActionScript.selectLayerNameMAIN()
+                        pass
+                    else:
+                        l = ps.active_document.artLayers
+                        for i in l:
+                            # check is smartobject
+                            if not( i.name == MAIN and i.kind == 17):     
+                                IS_MAIN_TYPE["IS_MAIN_LAYER"] = False
+                                IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                                if isCloseFile : ps.active_document.close()
+                                return False
+                            elif i.name == MAIN and not i.kind == 17:
+                                i.name = "__"+i.name
+                            else:
+                                psActionScript.selectLayerNameMAIN()
+                                break
+                        
+                                
+                
+                ps.echo("Has MAIN")
+                
+
+
+                # Start up Photoshop application and set units to px
+                start_ruler_units = ps.app.preferences.rulerUnits
+                ps.app.preferences.rulerUnits = ps.Units.Pixels
+
+                psActionScript.toSmartObject()
+>>>>>>> Stashed changes
   
 
             # for main_layer in layer_set.layers:
             #     ps.echo(main_layer.name,main_layer.bounds)
             
+<<<<<<< Updated upstream
             actLayer_bounds = ps.active_document.activeLayer.bounds
+=======
+                ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
+                
+
+                # SaveAs to TIFF & JPG
+
+                
+                def savePath(folder=""):
+                    return os.path.splitext(os.path.join(exportPath,folder,ps.active_document.name))
+
+                tiffOption = ps.TiffSaveOptions()
+                tiffOption.layers=True
+                if isSaveTIFF: ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
+
+                jpegOption = ps.JPEGSaveOptions(quality=12)
+                if isSaveJPG: ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
+
+                print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
+                
+                
+                
+                global EXPORT_JPG_FILE_PATH
+                EXPORT_JPG_FILE_PATH.append(savePath()[0]+".jpg")
+                
+                ps.echo("Convert Done")
+                
+                # this is success done
+                if isCloseFile: ps.active_document.close()
+
+
+                
+            def AnyoneSet():
+                print("AnyoneSet mode")
+                try:                    
+                    ps.active_document.layerSets.getByName(MAIN)                                   
+                except:
+                    try:  
+                        ps.active_document.layerSets[0]                       
+                    except:
+                        ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        #ps.active_document.close()
+                        return False
+                    else:
+                        print(2)
+                        ps.active_document.activeLayer =  ps.active_document.layerSets[0]
+                        ps.active_document.activeLayer.name = MAIN
+                        IS_MAIN_TYPE["IS_ANYONE_SET"] = True
+                        compress(True)
+                else:
+                    print(1)
+                    #ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
+                    psActionScript.selectLaySetNameMAIN()
+                    IS_MAIN_TYPE["IS_MAIN_SET"] = True 
+                    compress()
+            # Find MAIN Sets
+            try:               
+                ps.active_document.layerSets.getByName(MAIN)            
+            except:
+                try:
+                    ps.active_document.artLayers.getByName(MAIN)
+                except:
+                    if isAnyoneSets is True:
+                        print("isAnyoneSet:",isAnyoneSets)
+                        AnyoneSet()
+                    else:
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        if isCloseFile: ps.active_document.close()
+                        return False
+                else:
+                    psActionScript.selectLayerNameMAIN()
+                    # l = ps.active_document.activeLayer
+                    # print("layer kind",l.kind)
+                    # if l.kind ==17:
+                    IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
+                    compress(False)
+
+  
+            else:
+                print(3)
+                psActionScript.selectLaySetNameMAIN()
+                IS_MAIN_TYPE["IS_MAIN_SET"] = True
+                compress()
+>>>>>>> Stashed changes
             
             actWidth = actLayer_bounds[2]-actLayer_bounds[0]
             actHeight = actLayer_bounds[3]-actLayer_bounds[1]
