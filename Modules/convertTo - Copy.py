@@ -1,0 +1,317 @@
+
+# Import built-in modules
+from datetime import datetime
+import os,zipfile
+import psActionScript
+# import photoshop.api as ps
+
+
+
+# Import third-party modules
+
+# Import local modules
+from photoshop import Session
+
+MAIN = "MAIN"
+CONVERT = "CONVERT"
+
+EXPORT_JPG_FILE_PATH = []
+
+IS_MAIN_TYPE = {
+    "IS_MAIN_SET" : False,
+    "IS_ANYONE_SET" : False,
+    "IS_MAIN_LAYER" : False,
+    "IS_NOT_MAIN":False
+}
+
+
+
+def initMainSets(filePathList):
+    # for p in filePathList:
+    #     with Session(p, action="open") as ps:
+    #         ps.active_document.layerSets[0].name = "MAIN"
+            
+            return
+
+def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
+    if len(jpgPathList) > 0 and os.path.exists(jpgPathList[0]):
+        dir = os.path.split(os.path.split(jpgPathList[0])[0])[0]
+    
+        dirName = os.path.split(dir)[1]
+        with zipfile.ZipFile(os.path.join(dir,dirName+"--JPG.zip"), mode="w",compression=zipfile.ZIP_DEFLATED) as archive:
+            for i in range(len(jpgPathList)):
+                archive.write(jpgPathList[i],os.path.basename(jpgPathList[i]))
+            archive.close()
+        print("exportJpg2File Done：",dir)
+
+
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0):
+
+    
+    PSBFilePath = filePath
+
+    if cropBaseSize<1500 or cropBaseSize>10000: cropBaseSize = 1500
+
+    if paddingSize<0 or paddingSize>200: paddingSize = 10
+
+    def open():
+            
+        with Session(PSBFilePath, action="open") as ps:
+            
+            def compress(isLayerSet=True):
+                
+                #ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
+
+                psActionScript.unLockAllLayerExceptBG()
+                #
+                psActionScript.delBackgroundLayer()
+
+                if isLayerSet : psActionScript.selectLaySetNameMAIN()
+                else:
+                    s = ps.active_document.activeLayer
+                    if s.name == MAIN and s.kind == 17:
+                        psActionScript.selectLayerNameMAIN()
+                        pass
+                    else:
+                        l = ps.active_document.artLayers
+                        for i in l:
+                            # check is smartobject
+                            if not( i.name == MAIN and i.kind == 17):     
+                                IS_MAIN_TYPE["IS_MAIN_LAYER"] = False
+                                IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                                if isCloseFile : ps.active_document.close()
+                                return False
+                            elif i.name == MAIN and not i.kind == 17:
+                                i.name = "__"+i.name
+                            else:
+                                psActionScript.selectLayerNameMAIN()
+                                break
+                        
+                                
+                
+                ps.echo("Has MAIN")
+                
+
+
+                # Start up Photoshop application and set units to px
+                start_ruler_units = ps.app.preferences.rulerUnits
+                ps.app.preferences.rulerUnits = ps.Units.Pixels
+
+                psActionScript.toSmartObject()
+  
+                actLayer_bounds = ps.active_document.activeLayer.bounds
+                
+                artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
+                artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
+                
+                ps.echo(ps.active_document.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
+                
+                
+                #
+                def cropToSquare(type):
+                    
+                    if artLayerWidth>artLayerHeight:
+                        
+                        leftPadding = paddingSize
+                        topPadding = ((artLayerWidth+2*paddingSize) - artLayerHeight)/2
+
+                        ps.echo("horizontal leftPadding",leftPadding,"topPadding",topPadding)
+                        
+                    elif artLayerWidth < artLayerHeight:
+                        
+                        leftPadding = ((artLayerHeight+2*paddingSize) - artLayerWidth)/2
+                        topPadding = paddingSize
+
+                        ps.echo("vertical leftPadding",leftPadding,"topPadding",topPadding)
+                    else :
+                        # equal
+                        leftPadding = paddingSize
+                        topPadding = paddingSize
+                        ps.echo("equal leftPadding",leftPadding,"topPadding",topPadding)
+                #ps.active_document.crop(bounds=[-10,170,340,1070])           
+                    
+                    if type=="a":
+                        ps.echo("cropType:b",actLayer_bounds)
+                        left = actLayer_bounds[0]-leftPadding
+                        top = actLayer_bounds[1]-topPadding
+                        right = actLayer_bounds[2]+leftPadding
+                        bottom = actLayer_bounds[3]+topPadding
+                        ps.active_document.crop(bounds=[left,top,right,bottom])
+                    
+                    if type=="b":
+                        ps.echo("cropType:b",actLayer_bounds)
+                        # if object bound size limit cropsize                
+                        leftMargin = (cropBaseSize-artLayerWidth)/2
+                        topMargin = (cropBaseSize-artLayerHeight)/2
+                        
+                        left = actLayer_bounds[0]-leftMargin
+                        top = actLayer_bounds[1]-topMargin
+                        right = actLayer_bounds[2]+leftMargin
+                        bottom = actLayer_bounds[3]+topMargin
+                        ps.active_document.crop(bounds=[left,top,right,bottom])
+
+
+                
+                #need use layer bounds
+                # to smartobject in line 45
+                layerLenght = ps.active_document.layers.length
+                psActionScript.showOnly()
+                if layerLenght > 1: psActionScript.delHideLayer()
+                psActionScript.selectAllLayer()
+                
+                if isCompress is True:
+                    if layerLenght > 1: psActionScript.mergeNew()
+                    psActionScript.rasterizeLayer()
+                    
+                #psActionScript.selectLayerNameMAIN()
+
+                if isSRGB:psActionScript.converToSRGB()
+                
+
+                if sharpenLevel>0:
+                    psActionScript.sharpen(sharpenLevel)
+                    psActionScript.mergeVis()
+                    
+                if isCompress is True: psActionScript.toSmartObject()
+
+                # if isLayerSet: psActionScript.selectLayerNameMAIN()
+                # else: psActionScript.selectLayerNameMAIN()
+                
+                # Crop Documents
+                doc = ps.app.activeDocument
+                canvasWidth = doc.width
+                canvasHeight = doc.height
+                ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
+                
+                
+                if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) :
+                    ps.echo("Is detail file",artLayerWidth,artLayerHeight)
+                    if abs(canvasWidth-canvasHeight) <= 2:
+                        doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                    else:
+                        # if no square
+                        if abs(canvasWidth) > abs(canvasHeight):
+                            doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
+                        else:
+                            doc.resizeImage((cropBaseSize*canvasWidth)/canvasHeight,cropBaseSize,doc.resolution)
+                    
+                    ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight)
+
+                else:
+                    
+                    if artLayerWidth >= cropBaseSize and artLayerHeight >= cropBaseSize: 
+                        cropToSquare("a")
+                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," >",cropBaseSize)
+
+                    elif artLayerWidth >= cropBaseSize or artLayerHeight >= cropBaseSize:
+                        cropToSquare("a")
+                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," ~~>",cropBaseSize)     
+                    else:
+                        cropToSquare("b")
+                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," <<<",cropBaseSize)
+                        
+                    doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
+                # Make sure to set the ruler units prior to creating the document.
+                ps.app.preferences.rulerUnits = start_ruler_units
+    
+                # create BG
+                psActionScript.newBackground()
+                
+            
+                ps.echo(ps.active_document.activeLayer.bounds,ps.active_document.activeLayer.kind)
+                
+
+                # SaveAs to TIFF & JPG
+
+                
+                def savePath(folder=""):
+                    return os.path.splitext(os.path.join(exportPath,folder,ps.active_document.name))
+
+                tiffOption = ps.TiffSaveOptions()
+                tiffOption.layers=True
+                if isSaveTIFF: ps.active_document.saveAs(savePath("TIFF")[0],tiffOption,asCopy=True)
+
+                jpegOption = ps.JPEGSaveOptions(quality=12)
+                if isSaveJPG: ps.active_document.saveAs(savePath()[0],jpegOption,asCopy=True)
+
+                print("SaveAs TIFF: ",savePath("TIFF")[0],".tif\n",savePath()[0],".jpg")
+                
+                
+                
+                global EXPORT_JPG_FILE_PATH
+                EXPORT_JPG_FILE_PATH.append(savePath()[0]+".jpg")
+                
+                ps.echo("Convert Done")
+                
+                # this is success done
+                if isCloseFile: ps.active_document.close()
+
+
+                
+            def AnyoneSet():
+                print("AnyoneSet mode")
+                try:                    
+                    ps.active_document.layerSets.getByName(MAIN)                                   
+                except:
+                    try:  
+                        ps.active_document.layerSets[0]                       
+                    except:
+                        ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        #ps.active_document.close()
+                        return False
+                    else:
+                        print(2)
+                        ps.active_document.activeLayer =  ps.active_document.layerSets[0]
+                        ps.active_document.activeLayer.name = MAIN
+                        IS_MAIN_TYPE["IS_ANYONE_SET"] = True
+                        compress()
+                else:
+                    print(1)
+                    #ps.active_document.activeLayer = ps.active_document.layerSets.getByName(MAIN)
+                    psActionScript.selectLaySetNameMAIN()
+                    IS_MAIN_TYPE["IS_MAIN_SET"] = True 
+                    compress()
+            # Find MAIN Sets
+            try:               
+                ps.active_document.layerSets.getByName(MAIN)            
+            except:
+                try:
+                    ps.active_document.artLayers.getByName(MAIN)
+                except:
+                    if isAnyoneSets:
+                        AnyoneSet()
+                    else:
+                        IS_MAIN_TYPE["IS_NOT_MAIN"] = True
+                        if isCloseFile: ps.active_document.close()
+                        return False
+                else:
+                    psActionScript.selectLayerNameMAIN()
+                    # l = ps.active_document.activeLayer
+                    # print("layer kind",l.kind)
+                    # if l.kind ==17:
+                    IS_MAIN_TYPE["IS_MAIN_LAYER"] = True
+                    compress(False)
+
+  
+            else:
+                print(3)
+                psActionScript.selectLaySetNameMAIN()
+                IS_MAIN_TYPE["IS_MAIN_SET"] = True
+                compress()
+            
+            print(EXPORT_JPG_FILE_PATH)
+            return True
+        
+
+
+    try:   
+       global IS_MAIN_TYPE
+       IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
+       c = open()
+    except:
+        return None,IS_MAIN_TYPE
+    else:
+        print(IS_MAIN_TYPE)
+        return c,IS_MAIN_TYPE
+
