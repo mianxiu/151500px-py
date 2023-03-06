@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
 
             
             # open export folder
-            os.startfile(EXPORT_DIR_PATH_LIST[0])
+            if len(EXPORT_DIR_PATH_LIST) > 0 : os.startfile(EXPORT_DIR_PATH_LIST[0])
 
             clearExportPathList()
             self.setEnabled(True)
