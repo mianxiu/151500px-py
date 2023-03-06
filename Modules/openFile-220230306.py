@@ -3,7 +3,7 @@
 
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
-        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog)
+        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog,QScrollArea)
 from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
 from PySide6.QtCore import QTemporaryDir,QFile,Qt,QThread,Signal
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
@@ -332,11 +332,16 @@ class MainWindow(QMainWindow):
         def openTip():
             dlg = QDialog()
             dlg.setWindowIcon(QIcon(":/icon"))
+            scrollArea = QScrollArea()
+            scrollArea.setMinimumSize(1600,800)
+            
             labelImg = QLabel()
             labelImg.setPixmap(QPixmap(":/tip"))
             labelImg.setMinimumSize(500,500)
+            labelImg.setAutoFillBackground(True)
+            scrollArea.setWidget(labelImg)
             l = QVBoxLayout()
-            l.addWidget(labelImg)
+            l.addWidget(scrollArea)
             
             
             dlg.setLayout(l)
