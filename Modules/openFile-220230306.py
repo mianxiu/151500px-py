@@ -69,18 +69,19 @@ def createFolder(pathOrPathList):
         for p in pathOrPathList:
             create(p)
 
-def getFiles(path):
+def getFiles(selectPath):
         #print(path)
         global EXPORT_DIR_PATH_LIST,ROOTFILE_PATH,EXPORT_FILE_PATH_LIST
-        if path != '':
-            for filePath in os.listdir(path):
+        if selectPath != '':
+            for filePath in os.listdir(selectPath):
                 extNameCache = filePath.upper()
                 if extNameCache.endswith(EXTEND_NAME_STR):
-                    d = os.path.join(path, EXPORT_DIR_NAME).replace("\\","/")
-                    f = os.path.join(path, filePath).replace("\\","/")
+                    rootDirName = os.path.split(selectPath)[1]
+                    d = os.path.join(selectPath,rootDirName+EXPORT_DIR_NAME).replace("\\","/")
+                    f = os.path.join(selectPath, filePath).replace("\\","/")
                     EXPORT_DIR_PATH_LIST.append(d)
                     EXPORT_FILE_PATH_LIST.append(f)
-                    #RootFilePath = exportDirPathList
+                  
                     print('GetFiles(exportFilePathList)',f)
 
 
@@ -100,8 +101,8 @@ def getFilesTraverse(path):
                         if isHasFileDirPath is None: 
                             
                             print('ROOT: ',root,"FileName: ",fileName,"Is Has File Dir Path: ",isHasFileDirPath)
-                            
-                            d = root.replace(path,os.path.join(SELECT_FOLDER_PATH,EXPORT_DIR_NAME)).replace("\\","/")
+                            rootDirName = os.path.split(SELECT_FOLDER_PATH)[1]
+                            d = root.replace(path,os.path.join(SELECT_FOLDER_PATH,rootDirName+EXPORT_DIR_NAME)).replace("\\","/")
                             f = os.path.join(root,fileName).replace("\\","/")
                             
                             EXPORT_DIR_PATH_LIST.append(d)  
@@ -126,7 +127,10 @@ def showFilesDialog():
         global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         print("r:",r)
-        exportDirPathListCache = list(map(lambda s:os.path.join(os.path.split(s)[0],EXPORT_DIR_NAME),r[0]))
+        exportDirPathListCache = list(map(lambda s:os.path.join(
+            os.path.split(s)[0],
+            os.path.split(os.path.split(s)[0])[1]+
+            EXPORT_DIR_NAME),r[0]))
         exportFilePathListCache= list(r[0])
 
         EXPORT_DIR_PATH_LIST+=exportDirPathListCache
@@ -184,7 +188,10 @@ class MainWindow(QMainWindow):
             #lines.append('dropped: %r' % url.toLocalFile())
             p = url.toLocalFile()
             if os.path.isfile(p):
-                exportDirPathCache =os.path.join(os.path.split(p)[0],EXPORT_DIR_NAME)
+                rootDirName = os.path.split(os.path.split(p)[0])[1]
+                exportDirPathCache =os.path.join(
+                    os.path.split(p)[0],
+                   rootDirName+EXPORT_DIR_NAME)
                 exportFilePathCache= p
                 extNameCache = p.upper()
 
