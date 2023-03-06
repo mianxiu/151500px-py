@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 
 
-VERSION = " "+"Beta 20230304"
+VERSION = " "+"Beta 20230306"
 
 SELECT_FOLDER_PATH = ''
 ROOTFILE_PATH =''
@@ -30,6 +30,8 @@ EXTEND_NAME= {
     "PSB":"PSB",
     "TIFF":"TIFF"
 }
+
+EXTEND_NAME_STR = (EXTEND_NAME["PSB"],EXTEND_NAME["PSD"],EXTEND_NAME["TIFF"])
 
 SHARPEN_LEVEL_ICON = {
         1:"🔼",
@@ -72,7 +74,8 @@ def getFiles(path):
         global EXPORT_DIR_PATH_LIST,ROOTFILE_PATH,EXPORT_FILE_PATH_LIST
         if path != '':
             for filePath in os.listdir(path):
-                if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
+                extNameCache = filePath.upper()
+                if extNameCache.endswith(EXTEND_NAME_STR):
                     d = os.path.join(path, EXPORT_DIR_NAME).replace("\\","/")
                     f = os.path.join(path, filePath).replace("\\","/")
                     EXPORT_DIR_PATH_LIST.append(d)
@@ -88,8 +91,8 @@ def getFilesTraverse(path):
         if path != '' :
             for root,subDir, files in os.walk(path,topdown=False):          
                 for fileName in files:
-                    if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
-                        
+                    extNameCache = fileName.upper()
+                    if extNameCache.endswith(EXTEND_NAME_STR):  
                         r = f"{SELECT_FOLDER_PATH}.{EXPORT_DIR_NAME}"
                         isHasFileDirPath = re.search(r,root)
                                         
@@ -183,14 +186,15 @@ class MainWindow(QMainWindow):
             if os.path.isfile(p):
                 exportDirPathCache =os.path.join(os.path.split(p)[0],EXPORT_DIR_NAME)
                 exportFilePathCache= p
-                extNameCache = os.path.splitext(p)[0]
-                if extNameCache == ""
+                extNameCache = p.upper()
 
-                print(extNameCache[0])
-                EXPORT_DIR_PATH_LIST.append(exportDirPathCache)
-                EXPORT_FILE_PATH_LIST.append(exportFilePathCache)
-                
-                print("is file:",p,exportDirPathCache)
+                if extNameCache.endswith(EXTEND_NAME_STR):
+
+                    print(extNameCache[0])
+                    EXPORT_DIR_PATH_LIST.append(exportDirPathCache)
+                    EXPORT_FILE_PATH_LIST.append(exportFilePathCache)
+                    
+                    print("is file:",p,exportDirPathCache)
             elif os.path.isdir(p):
                 print("is dir:",p)
                 getFiles(p)
