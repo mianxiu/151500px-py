@@ -258,7 +258,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     except:
                         ps.echo(ps.active_document.name,"NO MAIN ERROR - AnyoneSet Mode")
                         IS_MAIN_TYPE["IS_NOT_MAIN"] = True
-                        #ps.active_document.close()
+                        if isCloseFile:ps.active_document.close()
                         return False
                     else:
                         print(2)
