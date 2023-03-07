@@ -3,7 +3,7 @@
 
 
 from PySide6.QtWidgets import (QMainWindow, QListWidget,QWidget,QCheckBox,QLabel,QLineEdit,QDialog,
-        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog)
+        QFileDialog, QApplication,QPushButton,QHBoxLayout,QVBoxLayout,QMessageBox,QMenu,QProgressDialog,QScrollArea)
 from PySide6.QtGui import QPixmap,QIntValidator,QIcon,QFont,QAction
 from PySide6.QtCore import QTemporaryDir,QFile,Qt,QThread,Signal
 from PySide6.QtNetwork import QLocalServer,QLocalSocket
@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 
 
-VERSION = " "+"Beta 20230304"
+VERSION = " "+"Beta 20230306"
 
 SELECT_FOLDER_PATH = ''
 ROOTFILE_PATH =''
@@ -24,6 +24,14 @@ NEED_SHARPEN_ITEM_DICT = {}
 EXPORT_DIR_NAME = '--EXPORT'
 
 PATH_LIST_TEXT = ''
+
+EXTEND_NAME= {
+    "PSD":"PSD",
+    "PSB":"PSB",
+    "TIFF":"TIF"
+}
+
+EXTEND_NAME_STR = (EXTEND_NAME["PSB"],EXTEND_NAME["PSD"],EXTEND_NAME["TIFF"])
 
 SHARPEN_LEVEL_ICON = {
         1:"🔼",
@@ -37,74 +45,14 @@ SHARPEN_LEVEL_ICON = {
         9:"🔼"
     }
 
-class Work(QThread):
-
-    def __init__(self,_isSRGB,_isCloseFile,_filePath,_exportPath,_isSaveJPG,
-                 _isSaveTiff,_cropBaseSize,_paddingSize,_isAnyoneSets,_isCompress,_sharpenLevel):
-        super.__init__()
-        self.__isSRGB = _isSRGB
-        self.__isCloseFileBtn = _isCloseFile
-        self.__filePath = _filePath
-        self.__exportPath = _exportPath
-        self.__isSaveJPG = _isSaveJPG
-        self.__isSaveTiff = _isSaveTiff
-        self.__cropBaseSize = _cropBaseSize
-        self.__paddingSize = _paddingSize
-        self.__isAnyoneSets = _isAnyoneSets
-        self.__isCompress = _isCompress
-        self.__sharpenLevel =_sharpenLevel
-    def run(self):
-   
-            listLength = len(EXPORT_FILE_PATH_LIST)
-
-            compressSuccessTextIcon = "✅ "
-            compressAnyoneSuccessTextIcon = "🟨 "
-            compressMainLayerTextIcon = "🟩 "
-            compressFaileTextIcon = "⛔ "
-
-            import Modules.convertTo as convertTo
-            
-            for i in range(listLength):
-
-                # i don't know why need to write 2 events
-                QApplication.processEvents()
-                
-                c = convertTo.exportFile(isSRGB=self.__isSRGB.isChecked(),
-                isCloseFile=self.__isCloseFileBtn.isChecked(),
-                filePath=self.__filePath,
-                exportPath=self.__exportPath,
-                isSaveJPG=self.__isSaveJPG,
-                isSaveTIFF=self.__isSaveTiff,
-                cropBaseSize=self.__cropBaseSize,
-                paddingSize=self.__paddingSize,
-                isAnyoneSets=self.__isAnyoneSets,
-                isCompress=self.__isCompress,
-                sharpenLevel=self.__sharpenLevel
-                )
-
-                
-                
-            #     if c[0] == True:
-
-            #         if c[1]["IS_MAIN_SET"]:
-            #             self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
-            #         elif c[1]["IS_ANYONE_SET"]:
-            #             self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
-            #         elif c[1]["IS_MAIN_LAYER"]:
-            #             self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
-            #         elif c[1]["IS_NOT_MAIN"]:
-            #             self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-                    
-            #     elif c[0] == False:
-            #         self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
-            #     else:
-            #         self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
-            #     QApplication.processEvents()
-              
-            # if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
-            #     print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
-            #     convertTo.exportJpg2Zip()
-
+# class Work(QThread):
+#     _signal =Signal(int)
+    
+#     def __init__(self):
+#         super().__init__()
+#     def run(self):
+#         #MainWindow.compress(MainWindow)
+#         self._signal.emit()
 
 def createFolder(pathOrPathList):
     
@@ -121,17 +69,19 @@ def createFolder(pathOrPathList):
         for p in pathOrPathList:
             create(p)
 
-def getFiles(path):
+def getFiles(selectPath):
         #print(path)
         global EXPORT_DIR_PATH_LIST,ROOTFILE_PATH,EXPORT_FILE_PATH_LIST
-        if path != '':
-            for filePath in os.listdir(path):
-                if filePath.endswith(".tif") or filePath.endswith(".psd") or filePath.endswith(".psb"):
-                    d = os.path.join(path, EXPORT_DIR_NAME).replace("\\","/")
-                    f = os.path.join(path, filePath).replace("\\","/")
+        if selectPath != '':
+            for filePath in os.listdir(selectPath):
+                extNameCache = filePath.upper()
+                if extNameCache.endswith(EXTEND_NAME_STR):
+                    rootDirName = os.path.split(selectPath)[1]
+                    d = os.path.join(selectPath,rootDirName+EXPORT_DIR_NAME).replace("\\","/")
+                    f = os.path.join(selectPath, filePath).replace("\\","/")
                     EXPORT_DIR_PATH_LIST.append(d)
                     EXPORT_FILE_PATH_LIST.append(f)
-                    #RootFilePath = exportDirPathList
+                  
                     print('GetFiles(exportFilePathList)',f)
 
 
@@ -142,8 +92,8 @@ def getFilesTraverse(path):
         if path != '' :
             for root,subDir, files in os.walk(path,topdown=False):          
                 for fileName in files:
-                    if fileName.endswith(".tif") or fileName.endswith(".psd") or fileName.endswith(".psb"):  
-                        
+                    extNameCache = fileName.upper()
+                    if extNameCache.endswith(EXTEND_NAME_STR):  
                         r = f"{SELECT_FOLDER_PATH}.{EXPORT_DIR_NAME}"
                         isHasFileDirPath = re.search(r,root)
                                         
@@ -151,8 +101,8 @@ def getFilesTraverse(path):
                         if isHasFileDirPath is None: 
                             
                             print('ROOT: ',root,"FileName: ",fileName,"Is Has File Dir Path: ",isHasFileDirPath)
-                            
-                            d = root.replace(path,os.path.join(SELECT_FOLDER_PATH,EXPORT_DIR_NAME)).replace("\\","/")
+                            rootDirName = os.path.split(SELECT_FOLDER_PATH)[1]
+                            d = root.replace(path,os.path.join(SELECT_FOLDER_PATH,rootDirName+EXPORT_DIR_NAME)).replace("\\","/")
                             f = os.path.join(root,fileName).replace("\\","/")
                             
                             EXPORT_DIR_PATH_LIST.append(d)  
@@ -177,7 +127,10 @@ def showFilesDialog():
         global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
         r = QFileDialog.getOpenFileNames(filter="Images (*.tif *.psd *.psb)")
         print("r:",r)
-        exportDirPathListCache = list(map(lambda s:os.path.join(os.path.split(s)[0],EXPORT_DIR_NAME),r[0]))
+        exportDirPathListCache = list(map(lambda s:os.path.join(
+            os.path.split(s)[0],
+            os.path.split(os.path.split(s)[0])[1]+
+            EXPORT_DIR_NAME),r[0]))
         exportFilePathListCache= list(r[0])
 
         EXPORT_DIR_PATH_LIST+=exportDirPathListCache
@@ -234,14 +187,21 @@ class MainWindow(QMainWindow):
         for url in event.mimeData().urls():
             #lines.append('dropped: %r' % url.toLocalFile())
             p = url.toLocalFile()
-            if os.path.isfile(p):   
-                exportDirPathCache =os.path.join(os.path.split(p)[0],EXPORT_DIR_NAME)
+            if os.path.isfile(p):
+                rootDirName = os.path.split(os.path.split(p)[0])[1]
+                exportDirPathCache =os.path.join(
+                    os.path.split(p)[0],
+                   rootDirName+EXPORT_DIR_NAME)
                 exportFilePathCache= p
+                extNameCache = p.upper()
 
-                EXPORT_DIR_PATH_LIST.append(exportDirPathCache)
-                EXPORT_FILE_PATH_LIST.append(exportFilePathCache)
-                
-                print("is file:",p,exportDirPathCache)
+                if extNameCache.endswith(EXTEND_NAME_STR):
+
+                    print(extNameCache[0])
+                    EXPORT_DIR_PATH_LIST.append(exportDirPathCache)
+                    EXPORT_FILE_PATH_LIST.append(exportFilePathCache)
+                    
+                    print("is file:",p,exportDirPathCache)
             elif os.path.isdir(p):
                 print("is dir:",p)
                 getFiles(p)
@@ -265,21 +225,62 @@ class MainWindow(QMainWindow):
             createFolder(EXPORT_DIR_PATH_LIST)
 
             print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
-
-            def deleteProgress():
-                self.progressDialog.hide()
-                self.change_view("Active", 8)
             
-            self.progressDialog = QProgressDialog("Please wait..", None, 0, 0, self)
-            # work compress thread
-            self.work = Work(_isSRGB=self.isSRGB.isChecked())
-            # self.work.started(self.progressDialog.show())
-            # self.work.finished(deleteProgress)
-            self.work.start()
+    
+            listLength = len(EXPORT_FILE_PATH_LIST)
+
+            compressSuccessTextIcon = "✅ "
+            compressAnyoneSuccessTextIcon = "🟨 "
+            compressMainLayerTextIcon = "🟩 "
+            compressFaileTextIcon = "⛔ "
+
+            import Modules.convertTo as convertTo
+            
+            for i in range(listLength):
+
+                # i don't know why need to write 2 events
+                QApplication.processEvents()
+                
+    
+                c = convertTo.exportFile(isSRGB=self.isSRGB.isChecked(),
+                isCloseFile=self.isCloseFileBtn.isChecked(),
+                filePath=EXPORT_FILE_PATH_LIST[i],
+                exportPath=EXPORT_DIR_PATH_LIST[i],
+                isSaveJPG=self.isSaveJpg.isChecked(),
+                isSaveTIFF=self.isSaveTiff.isChecked(),
+                cropBaseSize=int(self.clipWidthText.text()),
+                paddingSize=int(self.paddingText.text()),
+                isAnyoneSets=self.isAnyoneFirstSets.isChecked(),
+                isCompress=self.isCompressBtn.isChecked(),
+                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
+                )
+
+                
+                
+                if c[0] == True:
+
+                    if c[1]["IS_MAIN_SET"]:
+                        self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_ANYONE_SET"]:
+                        self.listPsd.item(i).setText(compressAnyoneSuccessTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_MAIN_LAYER"]:
+                        self.listPsd.item(i).setText(compressMainLayerTextIcon+self.listPsd.item(i).text())
+                    elif c[1]["IS_NOT_MAIN"]:
+                        self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+                    
+                elif c[0] == False:
+                    self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
+                else:
+                    self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
+                QApplication.processEvents()
+              
+            if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
+                print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
+                convertTo.exportJpg2Zip()
 
             
             # open export folder
-            os.startfile(EXPORT_DIR_PATH_LIST[0])
+            if len(EXPORT_DIR_PATH_LIST) > 0 : os.startfile(EXPORT_DIR_PATH_LIST[0])
 
             clearExportPathList()
             self.setEnabled(True)
@@ -331,11 +332,16 @@ class MainWindow(QMainWindow):
         def openTip():
             dlg = QDialog()
             dlg.setWindowIcon(QIcon(":/icon"))
+            scrollArea = QScrollArea()
+            scrollArea.setMinimumSize(1600,800)
+            
             labelImg = QLabel()
             labelImg.setPixmap(QPixmap(":/tip"))
             labelImg.setMinimumSize(500,500)
+            labelImg.setAutoFillBackground(True)
+            scrollArea.setWidget(labelImg)
             l = QVBoxLayout()
-            l.addWidget(labelImg)
+            l.addWidget(scrollArea)
             
             
             dlg.setLayout(l)
@@ -557,8 +563,12 @@ class MainWindow(QMainWindow):
         
         self.isCloseFileBtn = QCheckBox("自动关闭文档")
         self.isCloseFileBtn.setChecked(True)
+        
+        self.testBtn = QPushButton("测试")
+        
         settingVbox = QVBoxLayout()
         settingVbox.addWidget(self.isCloseFileBtn)
+        settingVbox.addWidget(self.testBtn)
         settingDialog =QDialog()
         settingDialog.setLayout(settingVbox)
         settingDialog.setWindowTitle("选项")
