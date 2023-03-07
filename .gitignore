@@ -3,3 +3,5 @@ Lib
 Scripts
 Modules/__pycache__
 output
+openFile-uac.build
+openFile-uac.dist

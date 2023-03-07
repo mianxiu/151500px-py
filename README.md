@@ -14,3 +14,7 @@ vscode need run as admin for this to write file?
 
 
 [parse action descriptor code](https://javieraroche.github.io/parse-action-descriptor-code/)
+
+```powershell
+  python -m nuitka --plugin-enable=pyside6  Modules\openFile-uac.py --standalone --windows-icon-from-ico=Assets\icon.ico --disable-console
+```
