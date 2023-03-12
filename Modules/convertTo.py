@@ -14,6 +14,7 @@ from photoshop import Session
 
 MAIN = "MAIN"
 CONVERT = "CONVERT"
+SIZE = "SIZE"
 
 EXPORT_JPG_FILE_PATH = []
 
@@ -58,6 +59,22 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             
         with Session(PSBFilePath, action="open") as ps:
             
+            def setSizeLayerSetOrArtlayer():
+                try:
+                    c =  ps.active_document.layerSets.getByName(SIZE)
+                except :
+                    try:
+                       c =  ps.active_document.artLayers.getByName(SIZE)
+                    except :
+                        return False  
+                    else:
+                        ps.active_document.activeLayer = c
+                        return True
+                else:
+                    ps.active_document.activeLayer = c
+                    return True
+        
+            
             def compress(isLayerSet=True):
                 
                 ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
@@ -98,14 +115,81 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 ps.app.preferences.rulerUnits = ps.Units.Pixels
 
                 psActionScript.toSmartObject()
-  
-                actLayer_bounds = ps.active_document.activeLayer.bounds
+
+                
+                #need use layer bounds
+                # to smartobject in line 45
+                layerLenght = ps.active_document.layers.length
+                psActionScript.showOnly()
+                
+                if setSizeLayerSetOrArtlayer() : psActionScript.show()
+                if layerLenght > 1: psActionScript.delHideLayer()
+                psActionScript.selectAllLayer()
+                
+                hasSize = setSizeLayerSetOrArtlayer()
+                if hasSize: print("HAS--SIZE") 
+                else: print("NO--SIZE")
+                #
+                if isCompress is True and hasSize is False:
+                    if layerLenght > 1: psActionScript.mergeNew()
+                    psActionScript.rasterizeLayer()
+                elif isCompress is True and hasSize is True:
+                    #if layerLenght > 1: psActionScript.mergeNew()
+                    psActionScript.selectLayerNameMAIN()
+                    psActionScript.rasterizeLayer()
+                
+                #psActionScript.selectLayerNameMAIN()
+
+                if isSRGB:psActionScript.converToSRGB()
+                
+                
+
+                if sharpenLevel>0:
+                    psActionScript.sharpen(sharpenLevel)
+                    if hasSize is True:
+                        for i in range(sharpenLevel):
+                            psActionScript.mergeNew()
+                    else:
+                        psActionScript.mergeVis() 
+                    
+                if isCompress is True: psActionScript.toSmartObject()
+
+                psActionScript.selectAllLayer()
+                # if isLayerSet: psActionScript.selectLayerNameMAIN()
+                # else: psActionScript.selectLayerNameMAIN()
+                
+                # Crop Documents
+                doc = ps.app.activeDocument
+                canvasWidth = doc.width
+                canvasHeight = doc.height
+
+                layers = doc.layers
+                actLayer_bounds_cache = {
+                                 "bound_left":[],
+                                 "bound_top":[],
+                                 "bound_right":[] ,
+                                 "bound_bottom":[]
+                                   }
+                for l in  layers:
+                    actLayer_bounds_cache["bound_left"].append(l.bounds[0])
+                    actLayer_bounds_cache["bound_top"].append(l.bounds[1])
+                    actLayer_bounds_cache["bound_right"].append(l.bounds[2])
+                    actLayer_bounds_cache["bound_bottom"].append(l.bounds[3])
+                print(actLayer_bounds_cache)
+                actLayer_bounds =[
+                    min(actLayer_bounds_cache["bound_left"]),
+                    min(actLayer_bounds_cache["bound_top"]),
+                    max(actLayer_bounds_cache["bound_right"]),
+                    max(actLayer_bounds_cache["bound_bottom"])
+                ]
+                
                 
                 artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
                 artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
                 
-                ps.echo(ps.active_document.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
+                ps.echo(doc.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
                 
+                ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
                 
                 #
                 def cropToSquare(type):
@@ -150,39 +234,6 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         bottom = actLayer_bounds[3]+topMargin
                         ps.active_document.crop(bounds=[left,top,right,bottom])
 
-
-                
-                #need use layer bounds
-                # to smartobject in line 45
-                layerLenght = ps.active_document.layers.length
-                psActionScript.showOnly()
-                if layerLenght > 1: psActionScript.delHideLayer()
-                psActionScript.selectAllLayer()
-                
-                if isCompress is True:
-                    if layerLenght > 1: psActionScript.mergeNew()
-                    psActionScript.rasterizeLayer()
-                    
-                #psActionScript.selectLayerNameMAIN()
-
-                if isSRGB:psActionScript.converToSRGB()
-                
-
-                if sharpenLevel>0:
-                    psActionScript.sharpen(sharpenLevel)
-                    psActionScript.mergeVis()
-                    
-                if isCompress is True: psActionScript.toSmartObject()
-
-                # if isLayerSet: psActionScript.selectLayerNameMAIN()
-                # else: psActionScript.selectLayerNameMAIN()
-                
-                # Crop Documents
-                doc = ps.app.activeDocument
-                canvasWidth = doc.width
-                canvasHeight = doc.height
-                ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
-                
                 
                 if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) :
                     ps.echo("Is detail file",artLayerWidth,artLayerHeight)

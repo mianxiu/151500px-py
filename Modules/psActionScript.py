@@ -298,3 +298,15 @@ def sharpen(sharpenLevel):
         app.activeDocument.suspendHistory ("Sharpen", "jsx()")
     '''%(sharpenLevel)
     app.doJavaScript(jsx)
+
+def show():
+    jsx = r"""
+    var desc1 = new ActionDescriptor();
+    var list1 = new ActionList();
+    var ref1 = new ActionReference();
+    ref1.putName( charIDToTypeID( "Lyr " ), "SIZE" );
+    list1.putReference( ref1 );
+    desc1.putList( charIDToTypeID( "null" ), list1 );
+    executeAction( charIDToTypeID( "Shw " ), desc1, DialogModes.NO );
+    """
+    app.doJavaScript(jsx)

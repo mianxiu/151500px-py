@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 
 
-VERSION = " "+"Beta 20230306"
+VERSION = " "+"Beta 20230311"
 
 SELECT_FOLDER_PATH = ''
 ROOTFILE_PATH =''
@@ -492,7 +492,7 @@ class MainWindow(QMainWindow):
         isSharpen = QCheckBox("锐化TIFF")
         isSharpen.setChecked(False)
   
-        self.isCompressBtn = QCheckBox("压缩")
+        self.isCompressBtn = QCheckBox("压缩(不包括SIZE)")
         self.isCompressBtn.setChecked(True)
         self.isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪")
         
