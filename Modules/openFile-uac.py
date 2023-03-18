@@ -671,8 +671,8 @@ def openFile():
 
 #openFile()
 
-try:
-    openFile()
-except:
-    print("someting has wrrong")
-    pass
+# try:
+#     openFile()
+# except:
+#     print("someting has wrrong")
+#     pass
