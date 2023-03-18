@@ -1,4 +1,8 @@
-
+TEST_UAC = {
+    "NORMAL":False,
+    "UAC":False,
+    "ALL_ERROR":False
+}
 
 def close_program():
     # p.terminate()
@@ -101,7 +105,7 @@ def main():
     testPhotoshopConnect()
 
 
-def testWithUac():
+def runTest():
         
     c = testPhotoshopConnect()
     if c:
@@ -121,4 +125,4 @@ def testWithUac():
             print("Has Error!")
 
 
-testWithUac()
+# runTest()

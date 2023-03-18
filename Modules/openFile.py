@@ -563,8 +563,14 @@ class MainWindow(QMainWindow):
         
         self.isCloseFileBtn = QCheckBox("自动关闭文档")
         self.isCloseFileBtn.setChecked(True)
+
+        def testBtn():
+            import testWithUac as testUac
+            testUac.runTest()
+            return
         
         self.testBtn = QPushButton("测试")
+        self.testBtn.clicked.connect(testBtn)
         
         settingVbox = QVBoxLayout()
         settingVbox.addWidget(self.isCloseFileBtn)
@@ -671,7 +677,7 @@ def openFile():
 
 #openFile()
 try:
-    openFile.openFile()
+    openFile()
 except:
     print("someting has wrrong")
     pass
