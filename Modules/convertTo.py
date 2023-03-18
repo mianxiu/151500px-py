@@ -1,6 +1,6 @@
 
 # Import built-in modules
-from datetime import datetime
+
 import os,zipfile
 import psActionScript
 # import photoshop.api as ps

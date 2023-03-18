@@ -670,9 +670,8 @@ def openFile():
         app.exec()
 
 #openFile()
-
-# try:
-#     openFile()
-# except:
-#     print("someting has wrrong")
-#     pass
+try:
+    openFile.openFile()
+except:
+    print("someting has wrrong")
+    pass
