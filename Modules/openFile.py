@@ -11,7 +11,7 @@ import sys,os,re
 
 import Modules.rc_resources as rc_resources
 
-
+WINDOW_TITILE="151500PX-Export "
 VERSION = " "+"Beta 20230311"
 
 SELECT_FOLDER_PATH = ''
@@ -288,7 +288,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
-        self.setWindowTitle("151500PX-Export"+VERSION)
+        self.setWindowTitle(WINDOW_TITILE+VERSION)
         
         folderBtn = QPushButton("📂 选取文件夹")
         isTraverseBtn = QCheckBox("⚠️包含子文件夹")
@@ -650,11 +650,17 @@ class MainWindow(QMainWindow):
 
 def checkPhotoshopAdmin():
     return       
-        
+
+
+app = QApplication(sys.argv)
+
 def openFile():
 
-    app = QApplication(sys.argv)
+    window = MainWindow()
+    font = QFont()
+
     serverName = "151500px-export-server"
+        
     sokect = QLocalSocket()
     sokect.connectToServer(serverName)
 
@@ -665,8 +671,6 @@ def openFile():
         localServer = QLocalServer()
         localServer.listen(serverName)
 
-        window = MainWindow()
-        font = QFont()
         font.setPixelSize(12)
         window.setFont(font)
         window.setWindowIcon(QIcon(":/icon"))
@@ -676,8 +680,10 @@ def openFile():
         app.exec()
 
 #openFile()
-try:
-    openFile()
-except:
-    print("someting has wrrong")
-    pass
+# try:
+#     openFile()
+# except:
+#     print("someting has wrrong")
+#     pass
+def closeFile():
+    app.quit()
