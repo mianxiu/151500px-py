@@ -54,34 +54,30 @@ def process_exists(process_name):
     else:
         return False
 
-def main():   
-    openFile.openFile() 
-    # time.sleep(3)
-    testPhotoshopConnect()
-    try:
-        openFile.openFile() 
-        # time.sleep(3)
-        testPhotoshopConnect()
-    except:
-        print("someting has wrrong")
-        pass
+
     
 
 def checkConnectPs():
+    
+    def main():   
+        print("I'm an admin now.")
+
+    print("checking...")
     c = testPhotoshopConnect()
-    if c:
+    if not c:
         if not ctypes.windll.shell32.IsUserAnAdmin():
             print("not an admin, restarting...") 
             print(sys.argv)
             subprocess.run(["launcher.exe", sys.executable, *sys.argv])
             
         else:
-                print("I'm an admin now.")
                 main()
+    
+                
 
 if process_exists('Photoshop.exe') or process_exists("photoshop.exe"):
-    print("photoshop run [Photoshop.exe or photoshop.exe]")
     openFile.openFile() 
+    print("photoshop run [Photoshop.exe or photoshop.exe]")
     checkConnectPs()
 else:
     print("no photoshop run..")

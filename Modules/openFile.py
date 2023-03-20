@@ -13,6 +13,7 @@ import Modules.rc_resources as rc_resources
 
 WINDOW_TITILE="151500PX-Export "
 VERSION = " "+"Beta 20230311"
+ISUAC = " [UAC]"
 
 SELECT_FOLDER_PATH = ''
 ROOTFILE_PATH =''
@@ -44,6 +45,28 @@ SHARPEN_LEVEL_ICON = {
         8:"🔼",
         9:"🔼"
     }
+
+appSokect = QLocalSocket()
+
+appLocalServer = QLocalServer()
+
+import time,ctypes,subprocess,sys
+
+def checkConnectPs():
+    def main():   
+        print("I'm an admin now.")
+        # try:
+        #     openFile()
+        # except:
+        #     print("someting has wrrong")
+
+    print("checking...")
+    if not ctypes.windll.shell32.IsUserAnAdmin():
+            print("not an admin, restarting...") 
+            print(sys.argv)
+            subprocess.run(["launcher.exe", sys.executable, *sys.argv])    
+    else:
+            main()
 
 # class Work(QThread):
 #     _signal =Signal(int)
@@ -288,7 +311,10 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setAcceptDrops(True)
-        self.setWindowTitle(WINDOW_TITILE+VERSION)
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            self.setWindowTitle(WINDOW_TITILE+VERSION+ISUAC)
+        else:
+            self.setWindowTitle(WINDOW_TITILE+VERSION)
         
         folderBtn = QPushButton("📂 选取文件夹")
         isTraverseBtn = QCheckBox("⚠️包含子文件夹")
@@ -565,8 +591,12 @@ class MainWindow(QMainWindow):
         self.isCloseFileBtn.setChecked(True)
 
         def testBtn():
-            import testWithUac as testUac
-            testUac.runTest()
+            
+            appSokect.close()
+            appLocalServer.close()
+            app.quit()
+            time.sleep(3)
+            checkConnectPs()
             return
         
         self.testBtn = QPushButton("测试")
@@ -647,11 +677,6 @@ class MainWindow(QMainWindow):
 
 
 
-
-def checkPhotoshopAdmin():
-    return       
-
-
 app = QApplication(sys.argv)
 
 def openFile():
@@ -661,15 +686,13 @@ def openFile():
 
     serverName = "151500px-export-server"
         
-    sokect = QLocalSocket()
-    sokect.connectToServer(serverName)
-
-    if sokect.waitForConnected(500):
-            app.quit()
+    appSokect.connectToServer(serverName)
+    
+    if appSokect.waitForConnected(500):
             print("151500px-export app is running")
     else:
-        localServer = QLocalServer()
-        localServer.listen(serverName)
+        
+        appLocalServer.listen(serverName)
 
         font.setPixelSize(12)
         window.setFont(font)
@@ -680,10 +703,9 @@ def openFile():
         app.exec()
 
 #openFile()
-# try:
-#     openFile()
-# except:
-#     print("someting has wrrong")
-#     pass
-def closeFile():
-    app.quit()
+try:
+    openFile()
+except:
+    print("someting has wrrong")
+    pass
+

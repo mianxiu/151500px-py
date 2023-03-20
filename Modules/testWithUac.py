@@ -49,26 +49,3 @@ def testPhotoshopConnect():
 
 
 
-def main():
-    print("RUN AS ADMIN")
-    # Your Code Here 
-    time.sleep(3)
-    close_program()
-    testPhotoshopConnect()
-
-
-def runTest():
-    c =testPhotoshopConnect()
-    if c:
-        print("Success connect to Photoshop")
-        close_program()
-    else:
-        if not ctypes.windll.shell32.IsUserAnAdmin():
-            print("not an admin, restarting...") 
-            print(sys.argv)
-            subprocess.run(["launcher.exe", sys.executable, *sys.argv])
-            
-        else:
-            print("I'm an admin now.")
-            main()
-            
