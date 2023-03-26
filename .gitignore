@@ -5,3 +5,7 @@ Modules/__pycache__
 output
 openFile-uac.build
 openFile-uac.dist
+openFile.build
+testWithUac.build
+testWithUac.dist
+testWithUac.onefile-build

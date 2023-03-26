@@ -2,6 +2,7 @@ import ctypes
 import subprocess
 import sys,time
 
+# this file is only test photoshop
 
 TEST_UAC = {
     "NORMAL":False,
@@ -9,9 +10,9 @@ TEST_UAC = {
     "ALL_ERROR":False
 }
 
+IS_CONNECT = False
 def close_program():
     # p.terminate()
-
         try:
             subprocess.call("taskkill /f /im photoshop.exe", shell=True)
         except:
@@ -38,14 +39,19 @@ def testPhotoshopConnect():
         new_text_layer.textItem.size = 100
         new_text_layer.textItem.color = text_color
         app.preferences.rulerUnits = start_ruler_units
-        #doc.close()
-
-        return True
+        doc.close()
+        
+        global IS_CONNECT
+        IS_CONNECT = True
+        # for subprocess
+        print("True")
+        return 
     except:
-        return False
+        return 
 
-
-
+close_program()
+testPhotoshopConnect()
+close_program()
 
 
 

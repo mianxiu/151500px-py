@@ -12,8 +12,13 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 20230311"
+VERSION = " "+"Beta 20230325"
 ISUAC = " [UAC]"
+
+PS_CONNECT_TEST = {
+    "IS_UAC":False,
+    "IS_CONNECT":False,
+}
 
 SELECT_FOLDER_PATH = ''
 ROOTFILE_PATH =''
@@ -46,25 +51,71 @@ SHARPEN_LEVEL_ICON = {
         9:"🔼"
     }
 
-appSokect = QLocalSocket()
+class CHECK(QMainWindow):
 
+    def __init__(self):
+        super().__init__()
+   
+
+  
+def CONNECT_CHECK_DIALOG():
+    cmd = "使用UAC模式：{}，连接PS：{}".format(PS_CONNECT_TEST["IS_UAC"],PS_CONNECT_TEST["IS_CONNECT"])
+    subprocess.run(['echo', cmd], shell=True)
+    
+    l = QVBoxLayout()
+    q = QLabel(cmd)
+    q.setMinimumWidth(400)
+    q.setMaximumHeight(0)
+    l.addWidget(q)
+
+    check_window = CHECK()
+    font = QFont()
+
+    check_window.setWindowIcon(QIcon(":/icon"))
+    check_window.setWindowTitle(cmd)
+    check_window.setCentralWidget(q)
+    check_window.show()
+    time.sleep(5)
+
+
+
+appSokect = QLocalSocket()
 appLocalServer = QLocalServer()
 
 import time,ctypes,subprocess,sys
 
 def checkConnectPs():
+    global PS_CONNECT_TEST
+    
     def main():   
         print("I'm an admin now.")
-        # try:
-        #     openFile()
-        # except:
-        #     print("someting has wrrong")
-
     print("checking...")
+    
     if not ctypes.windll.shell32.IsUserAnAdmin():
             print("not an admin, restarting...") 
-            print(sys.argv)
-            subprocess.run(["launcher.exe", sys.executable, *sys.argv])    
+            
+            
+            
+            import testWithUac as t
+
+            PS_CONNECT_TEST["IS_CONNECT"] = t.IS_CONNECT
+            
+            if not t.IS_CONNECT:
+                #subprocess.run(["launcher.exe", sys.executable, "Modules/testWithUac.py"])
+                s = subprocess.check_output(["launcher.exe", "testWithUac.exe"])
+                     
+                if r"True\r\n" in str(s):
+                    print("UAC Output: ",s)
+                    PS_CONNECT_TEST["IS_UAC"] = True
+                    PS_CONNECT_TEST["IS_CONNECT"] = True
+                    
+            CONNECT_CHECK_DIALOG()
+            argv = sys.argv
+            if r".exe" in str(argv):       
+                subprocess.run(sys.argv) 
+            else:
+                subprocess.run([sys.executable, *sys.argv])
+
     else:
             main()
 
@@ -310,8 +361,11 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
+        
         self.setAcceptDrops(True)
-        if ctypes.windll.shell32.IsUserAnAdmin():
+        
+        isRunWithUAC = ctypes.windll.shell32.IsUserAnAdmin()
+        if isRunWithUAC:
             self.setWindowTitle(WINDOW_TITILE+VERSION+ISUAC)
         else:
             self.setWindowTitle(WINDOW_TITILE+VERSION)
@@ -599,7 +653,7 @@ class MainWindow(QMainWindow):
             checkConnectPs()
             return
         
-        self.testBtn = QPushButton("测试")
+        self.testBtn = QPushButton("测试运行")
         self.testBtn.clicked.connect(testBtn)
         
         settingVbox = QVBoxLayout()
@@ -690,6 +744,7 @@ def openFile():
     
     if appSokect.waitForConnected(500):
             print("151500px-export app is running")
+            
     else:
         
         appLocalServer.listen(serverName)
@@ -702,10 +757,10 @@ def openFile():
 
         app.exec()
 
-#openFile()
-try:
-    openFile()
-except:
-    print("someting has wrrong")
-    pass
+openFile()
+# try:
+#     openFile()
+# except:
+#     print("someting has wrrong")
+#     pass
 

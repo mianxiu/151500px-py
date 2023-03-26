@@ -17,4 +17,6 @@ vscode need run as admin for this to write file?
 
 ```powershell
   python -m nuitka --plugin-enable=pyside6  Modules\openFile-uac.py --standalone --windows-icon-from-ico=Assets\icon.ico --disable-console
+
+  python -m nuitka --plugin-enable=pyside6  Modules\testWithUac.py --onefile
 ```
