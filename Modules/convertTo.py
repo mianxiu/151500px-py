@@ -46,7 +46,7 @@ def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
         print("exportJpg2File Done：",dir)
 
 
-def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0):
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0,isCompressSoureImageToMinSize=False):
 
     
     PSBFilePath = filePath
@@ -186,7 +186,18 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
                 artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
+
+                def compressSoureImageToMinSize(artLayerW,artLayerH):
+                    minSize = min(artLayerW,artLayerH)
+                    cacheMinSize = minSize
+                    cacheOtherSize = 0
+
+                    if minSize > cropBaseSize:
+                        
+                        return
                 
+                compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
+
                 ps.echo(doc.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
                 
                 ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)

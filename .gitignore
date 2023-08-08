@@ -9,3 +9,5 @@ openFile.build
 testWithUac.build
 testWithUac.dist
 testWithUac.onefile-build
+pyvenv.cfg
+resources_rc.py
