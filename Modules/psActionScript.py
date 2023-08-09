@@ -310,3 +310,25 @@ def show():
     executeAction( charIDToTypeID( "Shw " ), desc1, DialogModes.NO );
     """
     app.doJavaScript(jsx)
+
+def transformLayer(widthScalePer,heightScalePer):
+    jsx = """
+        var desc1 = new ActionDescriptor();
+        desc1.putEnumerated( charIDToTypeID( "FTcs" ), charIDToTypeID( "QCSt" ), charIDToTypeID( "Qcsa" ) );
+        var desc2 = new ActionDescriptor();
+        desc2.putUnitDouble( charIDToTypeID( "Hrzn" ), charIDToTypeID( "#Pxl" ), 0.000000 );
+        desc2.putUnitDouble( charIDToTypeID( "Vrtc" ), charIDToTypeID( "#Pxl" ), 0.000000 );
+        desc1.putObject( charIDToTypeID( "Ofst" ), charIDToTypeID( "Ofst" ), desc2 );
+        desc1.putUnitDouble( charIDToTypeID( "Wdth" ), charIDToTypeID( "#Prc" ), %s );
+        desc1.putUnitDouble( charIDToTypeID( "Hght" ), charIDToTypeID( "#Prc" ), %s );
+        var desc3 = new ActionDescriptor();
+        var ref1 = new ActionReference();
+        ref1.putIdentifier( charIDToTypeID( "Lyr " ), 213 );
+        desc3.putReference( charIDToTypeID( "From" ), ref1 );
+        var ref2 = new ActionReference();
+        ref2.putIdentifier( charIDToTypeID( "Lyr " ), 213 );
+        desc3.putReference( charIDToTypeID( "T   " ), ref2 );
+        desc1.putObject( stringIDToTypeID( "replaceLayer" ), charIDToTypeID( "Trnf" ), desc3 );
+        executeAction( charIDToTypeID( "Trnf" ), desc1, DialogModes.NO );
+        """%(widthScalePer,heightScalePer)
+    app.doJavaScript(jsx)
