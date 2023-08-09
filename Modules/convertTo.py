@@ -188,19 +188,23 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
 
                 def compressSoureImageToMinSize(artLayerW,artLayerH):
-                    minSize = min(artLayerW,artLayerH)
-                    cacheHeight,cacheWidth
+                    # only for product image
+                    ps.echo("compress soure Image",artLayerW,artLayerH)
+                    #minSize = min(artLayerW,artLayerH)
+                    cacheHeight = 0.0
+                    cacheWidth = 0.0
                     if artLayerW > artLayerH:
-                        cacheHeight = minSize
-                        cacheWidth = (cropBaseSize*artLayerH)/cacheWidth
+                        cacheHeight = artLayerH
+                        cacheWidth = (cropBaseSize*artLayerW)/artLayerH
                     elif artLayerW < artLayerH:
-                        cacheWidth = minSize
-                        cacheHeight= (cropBaseSize*artLayerW)/cacheHeight
+                        cacheWidth = artLayerW
+                        cacheHeight= (cropBaseSize*artLayerH)/artLayerW
                     else:
                         cacheHeight = 2000
                         cacheWidth = 2000
-                        #doc.resizeImage()
-
+                    
+                    #doc.resizeImage()
+                    ps.echo("compress soure Image cache",cacheHeight,cacheWidth)
                       
                 
                 compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
@@ -377,6 +381,9 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
             return True
         
 
+    # global IS_MAIN_TYPE
+    # IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
+    # c = open()
 
     try:   
        global IS_MAIN_TYPE
