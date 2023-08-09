@@ -189,12 +189,19 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
                 def compressSoureImageToMinSize(artLayerW,artLayerH):
                     minSize = min(artLayerW,artLayerH)
-                    cacheMinSize = minSize
-                    cacheOtherSize = 0
+                    cacheHeight,cacheWidth
+                    if artLayerW > artLayerH:
+                        cacheHeight = minSize
+                        cacheWidth = (cropBaseSize*artLayerH)/cacheWidth
+                    elif artLayerW < artLayerH:
+                        cacheWidth = minSize
+                        cacheHeight= (cropBaseSize*artLayerW)/cacheHeight
+                    else:
+                        cacheHeight = 2000
+                        cacheWidth = 2000
+                        #doc.resizeImage()
 
-                    if minSize > cropBaseSize:
-                        
-                        return
+                      
                 
                 compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
 
