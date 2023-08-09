@@ -260,9 +260,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     else:
                         # if no square
                         if abs(canvasWidth) > abs(canvasHeight):
-                            doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
-                        else:
+                            # cropBaseSize to mini
+                            
                             doc.resizeImage((cropBaseSize*canvasWidth)/canvasHeight,cropBaseSize,doc.resolution)
+                            #doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
+                        else:
+                            # height > width
+                            doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
                     
                     ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight)
 
