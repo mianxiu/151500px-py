@@ -200,8 +200,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         cacheWidth = cropBaseSize
                         cacheHeight= (cropBaseSize*artLayerH)/artLayerW
                     else:
-                        cacheHeight = 2000
-                        cacheWidth = 2000
+                        cacheHeight = 2400
+                        cacheWidth = 2400
 
                     scaleInt = cacheWidth/artLayerW
                     psActionScript.transformLayer(scaleInt,scaleInt)
@@ -213,8 +213,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     #doc.resizeImage()
                     ps.echo("compress soure Image cache",cacheWidth,cacheHeight)
                       
-                
-                compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
+                if isCompressSoureImageToMinSize is True: 
+                    compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
 
                 ps.echo(doc.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
                 

@@ -326,7 +326,8 @@ class MainWindow(QMainWindow):
                 paddingSize=int(self.paddingText.text()),
                 isAnyoneSets=self.isAnyoneFirstSets.isChecked(),
                 isCompress=self.isCompressBtn.isChecked(),
-                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i]
+                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i],
+                isCompressSoureImageToMinSize=self.isCompressSourceToMini.isChecked()
                 )
 
                 
