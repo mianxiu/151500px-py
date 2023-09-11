@@ -200,8 +200,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         cacheWidth = cropBaseSize
                         cacheHeight= (cropBaseSize*artLayerH)/artLayerW
                     else:
-                        cacheHeight = 2400
-                        cacheWidth = 2400
+                        cacheHeight = 2000
+                        cacheWidth = 2000
+                    
+                    # todo
 
                     scaleInt = cacheWidth/artLayerW
                     psActionScript.transformLayer(scaleInt,scaleInt)
