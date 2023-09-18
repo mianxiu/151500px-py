@@ -16,6 +16,9 @@ MAIN = "MAIN"
 CONVERT = "CONVERT"
 SIZE = "SIZE"
 
+ART_LAYER_WIDTH = 0
+ART_LAYER_HEIGHT = 0
+
 EXPORT_JPG_FILE_PATH = []
 
 IS_MAIN_TYPE = {
@@ -182,10 +185,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     max(actLayer_bounds_cache["bound_right"]),
                     max(actLayer_bounds_cache["bound_bottom"])
                 ]
+                global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
                 
-                
-                artLayerWidth = actLayer_bounds[2]-actLayer_bounds[0]
-                artLayerHeight = actLayer_bounds[3]-actLayer_bounds[1]
+                ART_LAYER_WIDTH = actLayer_bounds[2]-actLayer_bounds[0]
+                ART_LAYER_HEIGHT = actLayer_bounds[3]-actLayer_bounds[1]
 
                 def compressSoureImageToMinSize(artLayerW,artLayerH):
                     # only for product image
@@ -205,36 +208,36 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     
                     # todo
 
-                    scaleInt = cacheWidth/artLayerW
+                    scaleInt = (cacheWidth/artLayerW)*100
                     psActionScript.transformLayer(scaleInt,scaleInt)
                     psActionScript.rasterizeLayer()
                     psActionScript.toSmartObject()
-                    global artLayerWidth,artLayerHeight
-                    artLayerWidth =cacheWidth
-                    artLayerHeight = cacheHeight
+                    global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
+                    ART_LAYER_WIDTH =cacheWidth
+                    ART_LAYER_HEIGHT = cacheHeight
                     #doc.resizeImage()
-                    ps.echo("compress soure Image cache",cacheWidth,cacheHeight)
-                      
-                if isCompressSoureImageToMinSize is True: 
-                    compressSoureImageToMinSize(artLayerW=artLayerWidth,artLayerH=artLayerHeight)
+                    ps.echo("compress soure Image cache",cacheWidth,cacheHeight,scaleInt)
+                
+                if isCompressSoureImageToMinSize is True:        
+                    compressSoureImageToMinSize(artLayerW=ART_LAYER_WIDTH,artLayerH=ART_LAYER_HEIGHT)
 
-                ps.echo(doc.activeLayer.name,"w:",artLayerWidth,"h:",artLayerHeight)
+                ps.echo(doc.activeLayer.name,"w:",ART_LAYER_WIDTH,"h:",ART_LAYER_HEIGHT)
                 
                 ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
                 
                 #
                 def cropToSquare(type):
-                    
-                    if artLayerWidth>artLayerHeight:
+                    global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
+                    if ART_LAYER_WIDTH>ART_LAYER_HEIGHT:
                         
                         leftPadding = paddingSize
-                        topPadding = ((artLayerWidth+2*paddingSize) - artLayerHeight)/2
+                        topPadding = ((ART_LAYER_WIDTH+2*paddingSize) - ART_LAYER_HEIGHT)/2
 
                         ps.echo("horizontal leftPadding",leftPadding,"topPadding",topPadding)
                         
-                    elif artLayerWidth < artLayerHeight:
+                    elif ART_LAYER_WIDTH < ART_LAYER_HEIGHT:
                         
-                        leftPadding = ((artLayerHeight+2*paddingSize) - artLayerWidth)/2
+                        leftPadding = ((ART_LAYER_HEIGHT+2*paddingSize) - ART_LAYER_WIDTH)/2
                         topPadding = paddingSize
 
                         ps.echo("vertical leftPadding",leftPadding,"topPadding",topPadding)
@@ -256,8 +259,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     if type=="b":
                         ps.echo("cropType:b",actLayer_bounds)
                         # if object bound size limit cropsize                
-                        leftMargin = (cropBaseSize-artLayerWidth)/2
-                        topMargin = (cropBaseSize-artLayerHeight)/2
+                        leftMargin = (cropBaseSize-ART_LAYER_WIDTH)/2
+                        topMargin = (cropBaseSize-ART_LAYER_HEIGHT)/2
                         
                         left = actLayer_bounds[0]-leftMargin
                         top = actLayer_bounds[1]-topMargin
@@ -267,7 +270,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
                 
                 if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) :
-                    ps.echo("Is detail file",artLayerWidth,artLayerHeight)
+                    ps.echo("Is detail file",ART_LAYER_WIDTH,ART_LAYER_HEIGHT)
                     if abs(canvasWidth-canvasHeight) <= 2:
                         doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
                     else:
@@ -281,20 +284,20 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                             # height > width
                             doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
                     
-                    ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight)
+                    ps.echo("artlayer width:",ART_LAYER_WIDTH, "and height:",ART_LAYER_HEIGHT)
 
                 else:
                     
-                    if artLayerWidth >= cropBaseSize and artLayerHeight >= cropBaseSize: 
+                    if ART_LAYER_WIDTH >= cropBaseSize and ART_LAYER_HEIGHT >= cropBaseSize: 
                         cropToSquare("a")
-                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," >",cropBaseSize)
+                        ps.echo("artlayer width:",ART_LAYER_WIDTH, "and height:",ART_LAYER_HEIGHT," >",cropBaseSize)
 
-                    elif artLayerWidth >= cropBaseSize or artLayerHeight >= cropBaseSize:
+                    elif ART_LAYER_WIDTH >= cropBaseSize or ART_LAYER_HEIGHT >= cropBaseSize:
                         cropToSquare("a")
-                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," ~~>",cropBaseSize)     
+                        ps.echo("artlayer width:",ART_LAYER_WIDTH, "and height:",ART_LAYER_HEIGHT," ~~>",cropBaseSize)     
                     else:
                         cropToSquare("b")
-                        ps.echo("artlayer width:",artLayerWidth, "and height:",artLayerHeight," <<<",cropBaseSize)
+                        ps.echo("artlayer width:",ART_LAYER_WIDTH, "and height:",ART_LAYER_HEIGHT," <<<",cropBaseSize)
                         
                     doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
                 # Make sure to set the ruler units prior to creating the document.
