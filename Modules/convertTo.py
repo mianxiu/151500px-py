@@ -15,7 +15,7 @@ from photoshop import Session
 MAIN = "MAIN"
 CONVERT = "CONVERT"
 SIZE = "SIZE"
-
+ACTLAYER_BOUNDS = [0,0,0,0]
 ART_LAYER_WIDTH = 0
 ART_LAYER_HEIGHT = 0
 
@@ -162,33 +162,38 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 # else: psActionScript.selectLayerNameMAIN()
                 
                 # Crop Documents
+                
                 doc = ps.app.activeDocument
                 canvasWidth = doc.width
                 canvasHeight = doc.height
-
-                layers = doc.layers
-                actLayer_bounds_cache = {
-                                 "bound_left":[],
-                                 "bound_top":[],
-                                 "bound_right":[] ,
-                                 "bound_bottom":[]
-                                   }
-                for l in  layers:
-                    actLayer_bounds_cache["bound_left"].append(l.bounds[0])
-                    actLayer_bounds_cache["bound_top"].append(l.bounds[1])
-                    actLayer_bounds_cache["bound_right"].append(l.bounds[2])
-                    actLayer_bounds_cache["bound_bottom"].append(l.bounds[3])
-                print(actLayer_bounds_cache)
-                actLayer_bounds =[
-                    min(actLayer_bounds_cache["bound_left"]),
-                    min(actLayer_bounds_cache["bound_top"]),
-                    max(actLayer_bounds_cache["bound_right"]),
-                    max(actLayer_bounds_cache["bound_bottom"])
-                ]
+  
+                def get_actLayer_Bounds():
+                    layers = doc.layers
+                    actLayer_bounds_cache = {
+                                    "bound_left":[],
+                                    "bound_top":[],
+                                    "bound_right":[] ,
+                                    "bound_bottom":[]
+                                    }
+                    for l in  layers:
+                        actLayer_bounds_cache["bound_left"].append(l.bounds[0])
+                        actLayer_bounds_cache["bound_top"].append(l.bounds[1])
+                        actLayer_bounds_cache["bound_right"].append(l.bounds[2])
+                        actLayer_bounds_cache["bound_bottom"].append(l.bounds[3])
+                    print(actLayer_bounds_cache)
+                    global ACTLAYER_BOUNDS
+                    ACTLAYER_BOUNDS =[
+                        min(actLayer_bounds_cache["bound_left"]),
+                        min(actLayer_bounds_cache["bound_top"]),
+                        max(actLayer_bounds_cache["bound_right"]),
+                        max(actLayer_bounds_cache["bound_bottom"])
+                    ]
+                    
+                get_actLayer_Bounds()
                 global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
                 
-                ART_LAYER_WIDTH = actLayer_bounds[2]-actLayer_bounds[0]
-                ART_LAYER_HEIGHT = actLayer_bounds[3]-actLayer_bounds[1]
+                ART_LAYER_WIDTH = ACTLAYER_BOUNDS[2]-ACTLAYER_BOUNDS[0]
+                ART_LAYER_HEIGHT = ACTLAYER_BOUNDS[3]-ACTLAYER_BOUNDS[1]
 
                 def compressSoureImageToMinSize(artLayerW,artLayerH):
                     # only for product image
@@ -220,10 +225,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 if isCompressSoureImageToMinSize is True:        
                     compressSoureImageToMinSize(artLayerW=ART_LAYER_WIDTH,artLayerH=ART_LAYER_HEIGHT)
+                    get_actLayer_Bounds()
 
                 ps.echo(doc.activeLayer.name,"w:",ART_LAYER_WIDTH,"h:",ART_LAYER_HEIGHT)
                 
-                ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",actLayer_bounds)
+                ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",ACTLAYER_BOUNDS)
                 
                 #
                 def cropToSquare(type):
@@ -249,27 +255,27 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 #ps.active_document.crop(bounds=[-10,170,340,1070])           
                     
                     if type=="a":
-                        ps.echo("cropType:b",actLayer_bounds)
-                        left = actLayer_bounds[0]-leftPadding
-                        top = actLayer_bounds[1]-topPadding
-                        right = actLayer_bounds[2]+leftPadding
-                        bottom = actLayer_bounds[3]+topPadding
+                        ps.echo("cropType:a",ACTLAYER_BOUNDS)
+                        left = ACTLAYER_BOUNDS[0]-leftPadding
+                        top = ACTLAYER_BOUNDS[1]-topPadding
+                        right = ACTLAYER_BOUNDS[2]+leftPadding
+                        bottom = ACTLAYER_BOUNDS[3]+topPadding
                         ps.active_document.crop(bounds=[left,top,right,bottom])
                     
                     if type=="b":
-                        ps.echo("cropType:b",actLayer_bounds)
+                        ps.echo("cropType:b",ACTLAYER_BOUNDS)
                         # if object bound size limit cropsize                
                         leftMargin = (cropBaseSize-ART_LAYER_WIDTH)/2
                         topMargin = (cropBaseSize-ART_LAYER_HEIGHT)/2
                         
-                        left = actLayer_bounds[0]-leftMargin
-                        top = actLayer_bounds[1]-topMargin
-                        right = actLayer_bounds[2]+leftMargin
-                        bottom = actLayer_bounds[3]+topMargin
+                        left = ACTLAYER_BOUNDS[0]-leftMargin
+                        top = ACTLAYER_BOUNDS[1]-topMargin
+                        right = ACTLAYER_BOUNDS[2]+leftMargin
+                        bottom = ACTLAYER_BOUNDS[3]+topMargin
                         ps.active_document.crop(bounds=[left,top,right,bottom])
 
                 
-                if any(map(lambda b:b<=0,actLayer_bounds)) or any(map(lambda b:b>=canvasWidth,actLayer_bounds)) :
+                if any(map(lambda b:b<=0,ACTLAYER_BOUNDS)) or any(map(lambda b:b>=canvasWidth,ACTLAYER_BOUNDS)) :
                     ps.echo("Is detail file",ART_LAYER_WIDTH,ART_LAYER_HEIGHT)
                     if abs(canvasWidth-canvasHeight) <= 2:
                         doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
