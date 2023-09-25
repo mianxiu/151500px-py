@@ -696,6 +696,7 @@ class MainWindow(QMainWindow):
         self.isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
         self.isCompressJpg2zip.setChecked(False)
         self.isCompressSourceToMini = QCheckBox("缩小原图尺寸")
+        self.isCompressSourceToMini.setToolTip("只在必要时启用，可能会出现无法压缩的情况，重启插件")
         self.isCompressJpg2zip.setChecked(False)
         layout2.addWidget(self.isCompressBtn)
         #layout2.addWidget(self.isCompressJpg2zip)

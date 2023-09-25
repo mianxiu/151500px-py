@@ -11,3 +11,6 @@ testWithUac.dist
 testWithUac.onefile-build
 pyvenv.cfg
 resources_rc.py
+/share
+openFile.dist
+logs

@@ -1,17 +1,19 @@
 install python extend in vscode
 pyvenv
+
 ```
 python -m venv .
 ```
+
 restart vscode use Admin
 
-
 when terminal like this `Administrator in H:\151500px-py via 🐍 v3.9.13 (151500px-py) `
+
 ```
 pip install photoshop_python_api
 ```
-vscode need run as admin for this to write file?
 
+vscode need run as admin for this to write file?
 
 [parse action descriptor code](https://javieraroche.github.io/parse-action-descriptor-code/)
 
@@ -20,3 +22,5 @@ vscode need run as admin for this to write file?
 
   python -m nuitka --plugin-enable=pyside6  Modules\testWithUac.py --onefile
 ```
+
+copy launcher.exe and elevator.exe to dist
