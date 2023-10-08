@@ -223,7 +223,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     #doc.resizeImage()
                     ps.echo("compress soure Image cache",cacheWidth,cacheHeight,scaleInt)
                 
-                if isCompressSoureImageToMinSize is True:        
+                if isCompressSoureImageToMinSize is True and (ART_LAYER_WIDTH > cropBaseSize or ART_LAYER_HEIGHT > cropBaseSize):        
                     compressSoureImageToMinSize(artLayerW=ART_LAYER_WIDTH,artLayerH=ART_LAYER_HEIGHT)
                     get_actLayer_Bounds()
 
