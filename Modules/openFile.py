@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 20230924"
+VERSION = " "+"Beta 20231012"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
