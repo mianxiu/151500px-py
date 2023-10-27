@@ -116,30 +116,42 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 # Start up Photoshop application and set units to px
                 start_ruler_units = ps.app.preferences.rulerUnits
                 ps.app.preferences.rulerUnits = ps.Units.Pixels
-
-                psActionScript.toSmartObject()
+                
+                hasSize = setSizeLayerSetOrArtlayer()
+                if hasSize: print("HAS--SIZE") 
+                else: print("NO--SIZE")
+                
+                if hasSize is False:
+                    psActionScript.toSmartObject()
 
                 
                 #need use layer bounds
                 # to smartobject in line 45
                 layerLenght = ps.active_document.layers.length
-                psActionScript.showOnly()
+                if hasSize is False:
+                    psActionScript.showOnly()
                 
                 if setSizeLayerSetOrArtlayer() : psActionScript.show()
-                if layerLenght > 1: psActionScript.delHideLayer()
+                
+                if hasSize is False:
+                    if layerLenght > 1: psActionScript.delHideLayer()
+                    
                 psActionScript.selectAllLayer()
                 
-                hasSize = setSizeLayerSetOrArtlayer()
-                if hasSize: print("HAS--SIZE") 
-                else: print("NO--SIZE")
+                # before hassize function
                 #
                 if isCompress is True and hasSize is False:
                     if layerLenght > 1: psActionScript.mergeNew()
                     psActionScript.rasterizeLayer()
                 elif isCompress is True and hasSize is True:
                     #if layerLenght > 1: psActionScript.mergeNew()
-                    psActionScript.selectLayerNameMAIN()
-                    psActionScript.rasterizeLayer()
+                    # 2023-10-27 close merge Size Psd or other
+                    #psActionScript.selectLayerNameMAIN()
+                    #psActionScript.rasterizeLayer()
+                    #psActionScript.selectLayerNameMAIN()
+                   # psActionScript.toSmartObject()
+                   pass
+                    
                 
                 #psActionScript.selectLayerNameMAIN()
 
@@ -212,8 +224,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         cacheWidth = 2000
                     
                     # todo
-
-                    scaleInt = (cacheWidth/artLayerW)*100
+                    if artLayerH<= cacheHeight or artLayerW <= cacheWidth:
+                        scaleInt = 100
+                    else:
+                        scaleInt = (cacheWidth/artLayerW)*100
+                        
+                    print(scaleInt,"cachWidth: ",cacheWidth," ,artLayerW: ",artLayerW,"cacheHeight: ",cacheHeight,"artLayerHeight: ",artLayerH)
                     psActionScript.transformLayer(scaleInt,scaleInt)
                     psActionScript.rasterizeLayer()
                     psActionScript.toSmartObject()
@@ -223,17 +239,21 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     #doc.resizeImage()
                     ps.echo("compress soure Image cache",cacheWidth,cacheHeight,scaleInt)
                 
-                if isCompressSoureImageToMinSize is True and (ART_LAYER_WIDTH > cropBaseSize or ART_LAYER_HEIGHT > cropBaseSize):        
+                if isCompressSoureImageToMinSize is True and (ART_LAYER_WIDTH > cropBaseSize and ART_LAYER_HEIGHT > cropBaseSize):        
                     compressSoureImageToMinSize(artLayerW=ART_LAYER_WIDTH,artLayerH=ART_LAYER_HEIGHT)
+                  
+                if isCompressSoureImageToMinSize is True:
                     get_actLayer_Bounds()
-
+                    
                 ps.echo(doc.activeLayer.name,"w:",ART_LAYER_WIDTH,"h:",ART_LAYER_HEIGHT)
                 
                 ps.echo("canvasWidth:",canvasWidth,"canvasHeight",canvasHeight,"actLayer_bound",ACTLAYER_BOUNDS)
                 
-                #
+
+                    
                 def cropToSquare(type):
                     global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
+                    
                     if ART_LAYER_WIDTH>ART_LAYER_HEIGHT:
                         
                         leftPadding = paddingSize

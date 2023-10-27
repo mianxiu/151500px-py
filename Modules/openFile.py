@@ -10,9 +10,9 @@ from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
 
 import Modules.rc_resources as rc_resources
-
+#todo
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 20231012"
+VERSION = " "+"Beta 20231027"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -696,7 +696,7 @@ class MainWindow(QMainWindow):
         self.isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
         self.isCompressJpg2zip.setChecked(False)
         self.isCompressSourceToMini = QCheckBox("缩小原图尺寸")
-        self.isCompressSourceToMini.setToolTip("只在必要时启用，可能会出现无法压缩的情况，重启插件")
+        self.isCompressSourceToMini.setToolTip("只在必要时启用，就算开启也【只压缩主体像素长宽都大于1500px】的图")
         self.isCompressJpg2zip.setChecked(False)
         layout2.addWidget(self.isCompressBtn)
         #layout2.addWidget(self.isCompressJpg2zip)
