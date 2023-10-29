@@ -28,12 +28,14 @@ MChildLayerLength = MChildLayers.length;
 
 var clipParentIndex = [];
 var clipIsBegin = false;
+var normalLayerIndex =[]
 
 for (var i = 0; i < MChildLayerLength; i++) {
   layer = MChildLayers[i];
   layerName = layer.name;
   layerGrouped = layer.grouped;
-
+  layerKind =layer.kind
+  
   if (layerGrouped == true) {
     clipIsBegin = true;
   } else {
@@ -43,17 +45,23 @@ for (var i = 0; i < MChildLayerLength; i++) {
     afterLayer = MChildLayers[i + 1];
     if (afterLayer.grouped == false || afterLayer.grouped == undefined) {
       clipParentIndex.push(afterLayer.id);
+      i+=1
     }
     // close clip end
     clipIsBegin = false;
     //$.writeln(layerName,"|",layer.kind,"|",layer.grouped,"|layerId: ",layer.id,"|afterId: ",afterLayer)
   }
   $.writeln(layerName, "|", layer.kind, "|", layer.grouped, "|layerId: ", layer.id);
+// not smartobj layer
+if((layerKind == LayerKind.NORMAL && layerGrouped == false)|| layerKind == undefined){
+    normalLayerIndex.push(layer.id);
+    }
 }
+
 
 for (var j = 0; j < clipParentIndex.length; j++) {
   groupById(clipParentIndex[j]);
   toSmartObject();
 }
 
-$.writeln(clipParentIndex);
+$.writeln(clipParentIndex,"|",normalLayerIndex);
