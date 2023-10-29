@@ -10,6 +10,20 @@ function groupById(id) {
   desc1.putReference(charIDToTypeID("From"), ref2);
   executeAction(charIDToTypeID("Mk  "), desc1, DialogModes.NO);
 }
+
+function selectById(id){
+var desc1 = new ActionDescriptor();
+var ref1 = new ActionReference();
+ref1.putIdentifier(charIDToTypeID("Lyr "), id);
+desc1.putReference( charIDToTypeID( "null" ), ref1 );
+desc1.putBoolean( charIDToTypeID( "MkVs" ), false );
+//var list1 = new ActionList();//
+//list1.putInteger( 105 );
+//desc1.putList( charIDToTypeID( "LyrI" ), list1 );
+executeAction( charIDToTypeID( "slct" ), desc1, DialogModes.NO );
+    
+    }
+
 function toSmartObject() {
   // =======================================================
   var idnewPlacedLayer = stringIDToTypeID("newPlacedLayer");
@@ -57,11 +71,16 @@ if((layerKind == LayerKind.NORMAL && layerGrouped == false)|| layerKind == undef
     normalLayerIndex.push(layer.id);
     }
 }
+for (var k = 0; k < normalLayerIndex.length; k++) {
+  selectById(normalLayerIndex[k])
+  toSmartObject();
+}
 
 
 for (var j = 0; j < clipParentIndex.length; j++) {
   groupById(clipParentIndex[j]);
   toSmartObject();
 }
+
 
 $.writeln(clipParentIndex,"|",normalLayerIndex);
