@@ -133,8 +133,8 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 if setSizeLayerSetOrArtlayer() : psActionScript.show()
                 
-                if hasSize is False:
-                    if layerLenght > 1: psActionScript.delHideLayer()
+            
+                if layerLenght > 1: psActionScript.delHideLayer()
                     
                 psActionScript.selectAllLayer()
                 
@@ -146,11 +146,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 elif isCompress is True and hasSize is True:
                     #if layerLenght > 1: psActionScript.mergeNew()
                     # 2023-10-27 close merge Size Psd or other
-                    #psActionScript.selectLayerNameMAIN()
+                    psActionScript.selectLaySetNameMAIN()
+                    psActionScript.AllArtlayerOrLaysetToSmartObjInGroup()
                     #psActionScript.rasterizeLayer()
                     #psActionScript.selectLayerNameMAIN()
                    # psActionScript.toSmartObject()
-                   pass
+                   
                     
                 
                 #psActionScript.selectLayerNameMAIN()

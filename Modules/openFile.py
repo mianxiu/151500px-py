@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 #todo
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 20231027"
+VERSION = " "+"Beta 20231029"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -575,7 +575,7 @@ class MainWindow(QMainWindow):
   
         self.isCompressBtn = QCheckBox("压缩(不包括SIZE)")
         self.isCompressBtn.setChecked(True)
-        self.isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪")
+        self.isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪。\n对于被识别为尺寸图的文件，默认不压缩。\n并且自动转换MAIN组下的部分图层为智能对象。\n需要稍微注意下原始像素大小")
         
         
         # photoshopProgress = QProgressDialog("🅿️ 等待启动Photoshop...",None,0,0,self)
