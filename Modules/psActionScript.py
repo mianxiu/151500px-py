@@ -93,7 +93,9 @@ def delHideLayer():
         var ref1 = new ActionReference();
         ref1.putEnumerated( charIDToTypeID( "Lyr " ), charIDToTypeID( "Ordn" ), stringIDToTypeID( "hidden" ) );
         desc1.putReference( charIDToTypeID( "null" ), ref1 );
+        try{
         executeAction( charIDToTypeID( "Dlt " ), desc1, DialogModes.NO );
+        }catch(e){}
     """
     app.doJavaScript(jsx)
 
@@ -299,7 +301,8 @@ def sharpen(sharpenLevel):
     '''%(sharpenLevel)
     app.doJavaScript(jsx)
 
-def show():
+def showSIZE():
+    """show name is "SIZE" layer"""
     jsx = r"""
     var desc1 = new ActionDescriptor();
     var list1 = new ActionList();

@@ -13,6 +13,7 @@ import psActionScript
 from photoshop import Session
 
 MAIN = "MAIN"
+MAIN_DONT_MERGE = "MAIN-DONTMERGE"
 CONVERT = "CONVERT"
 SIZE = "SIZE"
 ACTLAYER_BOUNDS = [0,0,0,0]
@@ -131,11 +132,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 if hasSize is False:
                     psActionScript.showOnly()
                 
-                if setSizeLayerSetOrArtlayer() : psActionScript.show()
-                
+                if setSizeLayerSetOrArtlayer() : psActionScript.showSIZE()
+            
             
                 if layerLenght > 1: psActionScript.delHideLayer()
-                    
                 psActionScript.selectAllLayer()
                 
                 # before hassize function
@@ -147,7 +147,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     #if layerLenght > 1: psActionScript.mergeNew()
                     # 2023-10-27 close merge Size Psd or other
                     psActionScript.selectLaySetNameMAIN()
+                    psActionScript.showOnly()
+                    psActionScript.showSIZE()
+                    if layerLenght >1: psActionScript.delHideLayer()
+                    
                     psActionScript.AllArtlayerOrLaysetToSmartObjInGroup()
+                    print("convert size child done")
                     #psActionScript.rasterizeLayer()
                     #psActionScript.selectLayerNameMAIN()
                    # psActionScript.toSmartObject()
