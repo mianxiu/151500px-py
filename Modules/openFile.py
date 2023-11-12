@@ -38,7 +38,7 @@ EXTEND_NAME= {
 }
 
 EXTEND_NAME_STR = (EXTEND_NAME["PSB"],EXTEND_NAME["PSD"],EXTEND_NAME["TIFF"])
-
+# todo write sharpen info to meta info
 SHARPEN_LEVEL_ICON = {
         1:"🔼",
         2:"🔼",
