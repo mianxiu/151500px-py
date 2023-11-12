@@ -12,7 +12,7 @@ import sys,os,re
 import Modules.rc_resources as rc_resources
 #todo
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 2023-11-5"
+VERSION = " "+"Beta 2023-11-12"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -627,6 +627,7 @@ class MainWindow(QMainWindow):
         
         switchJustInitMainSetsBtnText1 = "😶 宽容模式"
         switchJustInitMainSetsBtnText2 = "📦 正常模式"
+        switchJustInitMainTooltip = "除非必要，不要使用该模式，以后会移除该功能"
         
         def switchJustInitMainSets():
             if not self.isAnyoneFirstSets.isChecked():
@@ -639,10 +640,11 @@ class MainWindow(QMainWindow):
         self.isAnyoneFirstSets.toggled.connect(justInitMainSets)
         
         switchJustInitMainSetsBtn = QPushButton(switchJustInitMainSetsBtnText2)
+        switchJustInitMainSetsBtn.setToolTip(switchJustInitMainTooltip)
         switchJustInitMainSetsBtn.clicked.connect(switchJustInitMainSets)
         # add ui
-        layout1.addWidget(switchJustInitMainSetsBtn)
         
+        #layout1.addWidget(switchJustInitMainSetsBtn)
         
         self.isCloseFileBtn = QCheckBox("自动关闭文档")
         self.isCloseFileBtn.setChecked(True)
@@ -660,6 +662,8 @@ class MainWindow(QMainWindow):
         self.testBtn.clicked.connect(testBtn)
         
         settingVbox = QVBoxLayout()
+       # change switchJustInitMain... ui
+        settingVbox.addWidget(switchJustInitMainSetsBtn)
         settingVbox.addWidget(self.isCloseFileBtn)
         settingVbox.addWidget(self.testBtn)
         settingDialog =QDialog()

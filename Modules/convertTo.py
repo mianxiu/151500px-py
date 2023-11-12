@@ -77,7 +77,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 else:
                     ps.active_document.activeLayer = c
                     return True
-        
+            
+            def setSizeLayerTag():
+                try:
+                    d = ps.active_document.artLayers.getByName(MAIN_DONT_MERGE)
+                except:
+                    return False
+                else:
+                    return True
+
             
             def compress(isLayerSet=True):
                 
