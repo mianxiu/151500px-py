@@ -78,7 +78,7 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     ps.active_document.activeLayer = c
                     return True
             
-            def setSizeLayerTag():
+            def setDontMergeLayerTag():
                 try:
                     d = ps.active_document.artLayers.getByName(MAIN_DONT_MERGE)
                 except:
@@ -129,6 +129,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 hasSize = setSizeLayerSetOrArtlayer()
                 if hasSize: print("HAS--SIZE") 
                 else: print("NO--SIZE")
+                
+                hasDontMergeTagLayer = setDontMergeLayerTag()
+                if hasDontMergeTagLayer:print("HAS--DON'T--MERGE-LAYER")
+                else:print("JUST--MERGE")
                 
                 if hasSize is False:
                     psActionScript.toSmartObject()
