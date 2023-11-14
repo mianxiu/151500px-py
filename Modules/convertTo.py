@@ -13,7 +13,7 @@ import psActionScript
 from photoshop import Session
 
 MAIN = "MAIN"
-MAIN_DONT_MERGE = "MAIN-DONTMERGE"
+MAIN_DONT_MERGE = "MIAN-DONTMERGE"
 CONVERT = "CONVERT"
 SIZE = "SIZE"
 ACTLAYER_BOUNDS = [0,0,0,0]
@@ -131,17 +131,25 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 else: print("NO--SIZE")
                 
                 hasDontMergeTagLayer = setDontMergeLayerTag()
+                print("HAS_MERGELAYERTAG_INFO: ",hasDontMergeTagLayer)
                 if hasDontMergeTagLayer:print("HAS--DON'T--MERGE-LAYER")
                 else:print("JUST--MERGE")
                 
-                if hasSize is False:
+                if hasSize is False and hasDontMergeTagLayer is False:
+                    print("bdfljkjfjd")
                     psActionScript.toSmartObject()
-
+                elif hasSize is False and hasDontMergeTagLayer is False:
+                    print("aabbfdbfdf")
+                    psActionScript.toSmartObject()
                 
                 #need use layer bounds
                 # to smartobject in line 45
                 layerLenght = ps.active_document.layers.length
-                if hasSize is False:
+                if hasSize is False and hasDontMergeTagLayer is False:
+                    print("12313131313")
+                    psActionScript.showOnly()
+                elif hasSize is False and hasDontMergeTagLayer is False:
+                    print("231313131")
                     psActionScript.showOnly()
                 
                 if setSizeLayerSetOrArtlayer() : psActionScript.showSIZE()
@@ -152,26 +160,40 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 
                 # before hassize function
                 #
-                if isCompress is True and hasSize is False:
-                    if layerLenght > 1: psActionScript.mergeNew()
-                    psActionScript.rasterizeLayer()
-                elif isCompress is True and hasSize is True:
-                    #if layerLenght > 1: psActionScript.mergeNew()
-                    # 2023-10-27 close merge Size Psd or other
-                    psActionScript.selectLaySetNameMAIN()
-                    psActionScript.showOnly()
-                    psActionScript.showSIZE()
-                    if layerLenght >1: psActionScript.delHideLayer()
+                if isCompress is True:
+                    if hasSize is False and hasDontMergeTagLayer is False:
+                        print("!!!!!!!!!!!!!!!!!!!!!!!!!!!")
+                        if layerLenght > 1: psActionScript.mergeNew()
+                        psActionScript.rasterizeLayer()
+                    else:
+                        print("000000000000000000-------------------------00")
+                        if hasDontMergeTagLayer is False:
+                            #if layerLenght > 1: psActionScript.mergeNew()
+                            # 2023-10-27 close merge Size Psd or other
+                            psActionScript.selectLaySetNameMAIN()
+                            psActionScript.showOnly()
+                            psActionScript.showSIZE()
+                            if layerLenght >1: psActionScript.delHideLayer()
+                            
+                            psActionScript.AllArtlayerOrLaysetToSmartObjInGroup()
+                            print("convert size child done")
+                            #psActionScript.rasterizeLayer()
+                            #psActionScript.selectLayerNameMAIN()
+                        # psActionScript.toSmartObject()
                     
-                    psActionScript.AllArtlayerOrLaysetToSmartObjInGroup()
-                    print("convert size child done")
-                    #psActionScript.rasterizeLayer()
-                    #psActionScript.selectLayerNameMAIN()
-                   # psActionScript.toSmartObject()
-                   
-                    
-                
-                #psActionScript.selectLayerNameMAIN()
+                        elif hasDontMergeTagLayer is True:
+                                print("000000000000000000000000000000000000000000")
+                            
+                                print(">???????????????????????????????")   
+                                psActionScript.selectLaySetNameMAIN()
+                                psActionScript.showOnly()
+                                #psActionScript.showSIZE()
+                                if layerLenght >1: psActionScript.delHideLayer()
+                                
+                                psActionScript.AllArtlayerOrLaysetToSmartObjInGroup()
+                                print("convert size child done 2222")
+                                #psActionScript.rasterizeLayer()
+                            #psActionScript.selectLayerNameMAIN()
 
                 if isSRGB:psActionScript.converToSRGB()
                 
@@ -185,7 +207,9 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     else:
                         psActionScript.mergeVis() 
                     
-                if isCompress is True: psActionScript.toSmartObject()
+                if isCompress is True:
+                    if hasDontMergeTagLayer is False:
+                        psActionScript.toSmartObject()
 
                 psActionScript.selectAllLayer()
                 # if isLayerSet: psActionScript.selectLayerNameMAIN()
