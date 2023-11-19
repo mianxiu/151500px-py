@@ -11,8 +11,10 @@ import sys,os,re
 
 import Modules.rc_resources as rc_resources
 #todo
+#todo MAIN子组内的调整图层转智能对象后失效
+#todo 细节图压缩后保留了过多无效内容
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 2023-11-14"
+VERSION = " "+"Beta 2023-11-19"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -575,7 +577,16 @@ class MainWindow(QMainWindow):
   
         self.isCompressBtn = QCheckBox("压缩(不包括SIZE)")
         self.isCompressBtn.setChecked(True)
-        self.isCompressBtn.setToolTip("❗ 不压缩可能会因为源文件过大无法裁剪。\n对于被识别为尺寸图的文件，默认不压缩。\n并且自动转换MAIN组下的部分图层为智能对象。\n需要稍微注意下原始像素大小")
+        isCompressBtnTooTipStr = """
+        "❗ 不压缩可能会因为源文件过大无法裁剪。\n
+        对于被识别为尺寸图的文件，默认不压缩。\n
+        并且自动转换MAIN组下的部分图层为智能对象。\n
+        需要稍微注意下原始像素大小。\n
+        【添加不压缩MAIN标记】说明：\n
+        标记后MAIN子图层会自动转为智能对象，并且可能导致组内的调整图层效果出错\n
+        【请确定仅给--拼的组合图--标记】
+        """
+        self.isCompressBtn.setToolTip(isCompressBtnTooTipStr)
         
         
         # photoshopProgress = QProgressDialog("🅿️ 等待启动Photoshop...",None,0,0,self)
