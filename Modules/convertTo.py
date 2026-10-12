@@ -11,6 +11,9 @@ import psActionScript
 
 # Import local modules
 from photoshop import Session
+from Modules.exportSettings import normalize
+from Modules.exportResize import apply_resize, ensure_no_enlargement, EnlargeRequired
+from Modules.exportBounds import measure_main, shrink_main, BoundaryError
 
 MAIN = "MAIN"
 MAIN_DONT_MERGE = "MIAN-DONTMERGE"
@@ -50,10 +53,12 @@ def exportJpg2Zip(jpgPathList=EXPORT_JPG_FILE_PATH):
         print("exportJpg2File Done：",dir)
 
 
-def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0,isCompressSoureImageToMinSize=False):
+def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=True,isSaveJPG=True,cropBaseSize=1500,paddingSize=10,isAnyoneSets=False,isCloseFile=True,sharpenLevel=0,isCompressSoureImageToMinSize=False,exportSettings=None):
 
     
     PSBFilePath = filePath
+    output_settings = normalize(exportSettings) if exportSettings is not None else normalize({"resize_mode": "legacy"})
+    skip_state = {}
 
     if cropBaseSize<1500 or cropBaseSize>10000: cropBaseSize = 1500
 
@@ -62,6 +67,10 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
     def open():
             
         with Session(PSBFilePath, action="open") as ps:
+            skip_state.update(document=ps.active_document, app=ps.app,
+                              history=ps.active_document.activeHistoryState,
+                              ruler_units=ps.app.preferences.rulerUnits,
+                              dialogs=ps.app.displayDialogs)
             
             def setSizeLayerSetOrArtlayer():
                 try:
@@ -88,7 +97,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
 
             
             def compress(isLayerSet=True):
-                
+                # Measure MAIN before merging can absorb SIZE or background.
+                # The diagnostic copy preserves the source's layers and history.
+                measurement = None
+                if output_settings["resize_mode"] == "legacy":
+                    measurement = measure_main(ps.app)
+                    if isCompressSoureImageToMinSize:
+                        measurement = shrink_main(ps.app, measurement, cropBaseSize)
                 ps.app.displayDialogs = ps.app.displayDialogs.DisplayNoDialogs
 
                 psActionScript.unLockAllLayerExceptBG()
@@ -213,71 +228,11 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                 canvasWidth = doc.width
                 canvasHeight = doc.height
   
-                def get_actLayer_Bounds():
-                    layers = doc.layers
-                    actLayer_bounds_cache = {
-                                    "bound_left":[],
-                                    "bound_top":[],
-                                    "bound_right":[] ,
-                                    "bound_bottom":[]
-                                    }
-                    for l in  layers:
-                        actLayer_bounds_cache["bound_left"].append(l.bounds[0])
-                        actLayer_bounds_cache["bound_top"].append(l.bounds[1])
-                        actLayer_bounds_cache["bound_right"].append(l.bounds[2])
-                        actLayer_bounds_cache["bound_bottom"].append(l.bounds[3])
-                    print(actLayer_bounds_cache)
-                    global ACTLAYER_BOUNDS
-                    ACTLAYER_BOUNDS =[
-                        min(actLayer_bounds_cache["bound_left"]),
-                        min(actLayer_bounds_cache["bound_top"]),
-                        max(actLayer_bounds_cache["bound_right"]),
-                        max(actLayer_bounds_cache["bound_bottom"])
-                    ]
-                    
-                get_actLayer_Bounds()
-                global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
-                
-                ART_LAYER_WIDTH = ACTLAYER_BOUNDS[2]-ACTLAYER_BOUNDS[0]
-                ART_LAYER_HEIGHT = ACTLAYER_BOUNDS[3]-ACTLAYER_BOUNDS[1]
-
-                def compressSoureImageToMinSize(artLayerW,artLayerH):
-                    # only for product image
-                    ps.echo("compress soure Image",artLayerW,artLayerH)
-                    #minSize = min(artLayerW,artLayerH)
-                    cacheHeight = 0.0
-                    cacheWidth = 0.0
-                    if artLayerW > artLayerH:
-                        cacheHeight = cropBaseSize
-                        cacheWidth = (cropBaseSize*artLayerW)/artLayerH
-                    elif artLayerW < artLayerH:
-                        cacheWidth = cropBaseSize
-                        cacheHeight= (cropBaseSize*artLayerH)/artLayerW
-                    else:
-                        cacheHeight = 2000
-                        cacheWidth = 2000
-                    
-                    # todo
-                    if artLayerH<= cacheHeight or artLayerW <= cacheWidth:
-                        scaleInt = 100
-                    else:
-                        scaleInt = (cacheWidth/artLayerW)*100
-                        
-                    print(scaleInt,"cachWidth: ",cacheWidth," ,artLayerW: ",artLayerW,"cacheHeight: ",cacheHeight,"artLayerHeight: ",artLayerH)
-                    psActionScript.transformLayer(scaleInt,scaleInt)
-                    psActionScript.rasterizeLayer()
-                    psActionScript.toSmartObject()
-                    global ART_LAYER_WIDTH,ART_LAYER_HEIGHT
-                    ART_LAYER_WIDTH =cacheWidth
-                    ART_LAYER_HEIGHT = cacheHeight
-                    #doc.resizeImage()
-                    ps.echo("compress soure Image cache",cacheWidth,cacheHeight,scaleInt)
-                
-                if isCompressSoureImageToMinSize is True and (ART_LAYER_WIDTH > cropBaseSize and ART_LAYER_HEIGHT > cropBaseSize):        
-                    compressSoureImageToMinSize(artLayerW=ART_LAYER_WIDTH,artLayerH=ART_LAYER_HEIGHT)
-                  
-                if isCompressSoureImageToMinSize is True:
-                    get_actLayer_Bounds()
+                global ACTLAYER_BOUNDS, ART_LAYER_WIDTH, ART_LAYER_HEIGHT
+                if measurement is not None:
+                    ACTLAYER_BOUNDS = measurement["bounds"]
+                    ART_LAYER_WIDTH = ACTLAYER_BOUNDS[2] - ACTLAYER_BOUNDS[0]
+                    ART_LAYER_HEIGHT = ACTLAYER_BOUNDS[3] - ACTLAYER_BOUNDS[1]
                     
                 ps.echo(doc.activeLayer.name,"w:",ART_LAYER_WIDTH,"h:",ART_LAYER_HEIGHT)
                 
@@ -329,24 +284,19 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                         ps.active_document.crop(bounds=[left,top,right,bottom])
 
                 
-                if any(map(lambda b:b<=0,ACTLAYER_BOUNDS)) or any(map(lambda b:b>=canvasWidth,ACTLAYER_BOUNDS)) :
-                    ps.echo("Is detail file",ART_LAYER_WIDTH,ART_LAYER_HEIGHT)
-                    if abs(canvasWidth-canvasHeight) <= 2:
-                        doc.resizeImage(cropBaseSize,cropBaseSize,doc.resolution)
-                    else:
-                        # if no square
-                        if abs(canvasWidth) > abs(canvasHeight):
-                            # cropBaseSize to mini
-                            
-                            doc.resizeImage((cropBaseSize*canvasWidth)/canvasHeight,cropBaseSize,doc.resolution)
-                            #doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
-                        else:
-                            # height > width
-                            doc.resizeImage(cropBaseSize,(cropBaseSize*canvasHeight)/canvasWidth,doc.resolution)
+                if output_settings["resize_mode"] != "legacy":
+                    apply_resize(doc, output_settings)
+                elif measurement["kind"] == "full_canvas":
+                    ps.echo("Content fills canvas",ART_LAYER_WIDTH,ART_LAYER_HEIGHT)
+                    factor = cropBaseSize / min(canvasWidth, canvasHeight)
+                    ensure_no_enlargement(canvasWidth, canvasHeight, canvasWidth * factor, canvasHeight * factor)
+                    doc.resizeImage(canvasWidth * factor, canvasHeight * factor, doc.resolution)
                     
                     ps.echo("artlayer width:",ART_LAYER_WIDTH, "and height:",ART_LAYER_HEIGHT)
 
                 else:
+                    square_side = max(ART_LAYER_WIDTH, ART_LAYER_HEIGHT) + 2 * paddingSize
+                    ensure_no_enlargement(square_side, square_side, cropBaseSize, cropBaseSize)
                     
                     if ART_LAYER_WIDTH >= cropBaseSize and ART_LAYER_HEIGHT >= cropBaseSize: 
                         cropToSquare("a")
@@ -461,6 +411,18 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
        global IS_MAIN_TYPE
        IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
        c = open()
+    except (EnlargeRequired, BoundaryError) as error:
+        # Undo preparation when a file is skipped, including when kept open.
+        if skip_state:
+            try:
+                skip_state["document"].activeHistoryState = skip_state["history"]
+            finally:
+                skip_state["app"].preferences.rulerUnits = skip_state["ruler_units"]
+                skip_state["app"].displayDialogs = skip_state["dialogs"]
+                if isCloseFile:
+                    skip_state["document"].close(2)  # SaveOptions.DoNotSaveChanges
+        return False, dict(IS_MAIN_TYPE, SKIPPED_ENLARGEMENT=isinstance(error, EnlargeRequired),
+                           SKIPPED_BOUNDARY=isinstance(error, BoundaryError), MESSAGE=str(error))
     except:
         return None,IS_MAIN_TYPE
     else:

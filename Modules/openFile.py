@@ -10,11 +10,13 @@ from PySide6.QtNetwork import QLocalServer,QLocalSocket
 import sys,os,re
 
 import Modules.rc_resources as rc_resources
+from Modules.exportSettings import resolve_destinations
+from Modules.exportSettingsPanel import ExportSettingsPanel
 #todo
 #todo MAIN子组内的调整图层转智能对象后失效
 #todo 细节图压缩后保留了过多无效内容
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 2023-11-19"
+VERSION = " "+"Beta 2026-10-12"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -241,7 +243,7 @@ def DeduplicationExportPathList():
 
 def updateSharpenList():
     for i in range(len(EXPORT_FILE_PATH_LIST)):
-        NEED_SHARPEN_ITEM_DICT[i] = 0
+        NEED_SHARPEN_ITEM_DICT[i] = None
         
 
 
@@ -286,19 +288,47 @@ class MainWindow(QMainWindow):
     
     def listPsdRfresh(self):
         global NEED_SHARPEN_ITEM_DICT
-        updateSharpenList()
+        previous = {path: NEED_SHARPEN_ITEM_DICT.get(i)
+                    for i, path in enumerate(getattr(self, "_listed_paths", []))}
+        NEED_SHARPEN_ITEM_DICT = {i: previous.get(path)
+                                  for i, path in enumerate(EXPORT_FILE_PATH_LIST)}
+        self._listed_paths = list(EXPORT_FILE_PATH_LIST)
         self.listPsd.setEnabled(True)
         self.listPsd.clear()
-        self.listPsd.addItems(EXPORT_FILE_PATH_LIST) 
+        self.listPsd.addItems([path + SHARPEN_LEVEL_ICON[1] * (NEED_SHARPEN_ITEM_DICT[i] or 0)
+                               for i, path in enumerate(EXPORT_FILE_PATH_LIST)])
         
     def compress(self):
+            if not EXPORT_FILE_PATH_LIST:
+                QMessageBox.information(self, "导出", "请先选择要导出的文件。")
+                return
+            try:
+                settings = self.exportSettings.values()
+                output_paths = resolve_destinations(EXPORT_DIR_PATH_LIST, settings)
+                targets = [os.path.normcase(os.path.abspath(os.path.join(path, os.path.splitext(os.path.basename(source))[0])))
+                           for source, path in zip(EXPORT_FILE_PATH_LIST, output_paths)]
+                if len(targets) != len(set(targets)):
+                    raise ValueError("本批次存在同名输出，请分别导出或调整输出文件夹。")
+            except ValueError as error:
+                QMessageBox.warning(self, "检查导出设置", str(error))
+                return
+            self.exportSettings.persist()
+            try:
+                self._export_files(output_paths, settings)
+            except Exception as error:
+                QMessageBox.warning(self, "导出失败", str(error))
+            finally:
+                self.setEnabled(True)
+                self.listPsd.setEnabled(True)
+
+    def _export_files(self, output_paths, settings):
             self.setEnabled(False)
 
             self.listPsd.setEnabled(False)
 
             global EXPORT_DIR_PATH_LIST,EXPORT_FILE_PATH_LIST
 
-            createFolder(EXPORT_DIR_PATH_LIST)
+            createFolder(output_paths)
 
             print("File Name Lists: ",EXPORT_FILE_PATH_LIST)
             
@@ -311,6 +341,8 @@ class MainWindow(QMainWindow):
             compressFaileTextIcon = "⛔ "
 
             import Modules.convertTo as convertTo
+            skipped = []
+            boundary_errors = []
             
             for i in range(listLength):
 
@@ -321,20 +353,32 @@ class MainWindow(QMainWindow):
                 c = convertTo.exportFile(isSRGB=self.isSRGB.isChecked(),
                 isCloseFile=self.isCloseFileBtn.isChecked(),
                 filePath=EXPORT_FILE_PATH_LIST[i],
-                exportPath=EXPORT_DIR_PATH_LIST[i],
+                exportPath=output_paths[i],
                 isSaveJPG=self.isSaveJpg.isChecked(),
                 isSaveTIFF=self.isSaveTiff.isChecked(),
                 cropBaseSize=int(self.clipWidthText.text()),
                 paddingSize=int(self.paddingText.text()),
                 isAnyoneSets=self.isAnyoneFirstSets.isChecked(),
                 isCompress=self.isCompressBtn.isChecked(),
-                sharpenLevel=NEED_SHARPEN_ITEM_DICT[i],
-                isCompressSoureImageToMinSize=self.isCompressSourceToMini.isChecked()
+                sharpenLevel=(settings["sharpen"] if NEED_SHARPEN_ITEM_DICT.get(i) is None
+                              else NEED_SHARPEN_ITEM_DICT[i]),
+                isCompressSoureImageToMinSize=self.isCompressSourceToMini.isChecked(),
+                exportSettings=settings
                 )
 
                 
                 
-                if c[0] == True:
+                if c[1].get("SKIPPED_ENLARGEMENT"):
+                    reason = c[1]["MESSAGE"]
+                    self.listPsd.item(i).setText("⏭ 已跳过（需要放大） " + self.listPsd.item(i).text())
+                    self.listPsd.item(i).setToolTip(reason)
+                    skipped.append(EXPORT_FILE_PATH_LIST[i] + "\n" + reason)
+                elif c[1].get("SKIPPED_BOUNDARY"):
+                    reason = c[1]["MESSAGE"]
+                    self.listPsd.item(i).setText("⏭ 已跳过（边界检查失败） " + self.listPsd.item(i).text())
+                    self.listPsd.item(i).setToolTip(reason)
+                    boundary_errors.append(EXPORT_FILE_PATH_LIST[i] + "\n" + reason)
+                elif c[0] == True:
 
                     if c[1]["IS_MAIN_SET"]:
                         self.listPsd.item(i).setText(compressSuccessTextIcon+self.listPsd.item(i).text())
@@ -357,10 +401,26 @@ class MainWindow(QMainWindow):
 
             
             # open export folder
-            if len(EXPORT_DIR_PATH_LIST) > 0 : os.startfile(EXPORT_DIR_PATH_LIST[0])
+            if output_paths and settings["open_folder"]: os.startfile(output_paths[0])
 
             clearExportPathList()
             self.setEnabled(True)
+            if skipped:
+                notice = QMessageBox(self)
+                notice.setWindowTitle("已跳过需要放大的文件")
+                notice.setIcon(QMessageBox.Information)
+                notice.setText("{} 个文件需要放大，已跳过且未导出。".format(len(skipped)))
+                notice.setInformativeText("点击“显示详细信息”查看文件和尺寸。")
+                notice.setDetailedText("\n\n".join(skipped))
+                notice.exec()
+            if boundary_errors:
+                notice = QMessageBox(self)
+                notice.setWindowTitle("边界检查失败")
+                notice.setIcon(QMessageBox.Warning)
+                notice.setText("{} 个文件无法确认 MAIN 的可见内容，已跳过且未导出。".format(len(boundary_errors)))
+                notice.setInformativeText("点击“显示详细信息”查看文件和原因。")
+                notice.setDetailedText("\n\n".join(boundary_errors))
+                notice.exec()
 
     def __init__(self):
         super().__init__()
@@ -375,6 +435,7 @@ class MainWindow(QMainWindow):
         
         folderBtn = QPushButton("📂 选取文件夹")
         isTraverseBtn = QCheckBox("⚠️包含子文件夹")
+        self.isTraverseBtn = isTraverseBtn
         
         tipBtn = QPushButton("📘 说明")
         tipBtn.setMaximumWidth(50)
@@ -496,17 +557,17 @@ class MainWindow(QMainWindow):
             EXPORT_DIR_PATH_LIST = list(dirPathDict.values())
             EXPORT_FILE_PATH_LIST = list(filePathDict.values())
             
-            self.listPsd.clear()
-            self.listPsd.addItems(EXPORT_FILE_PATH_LIST)
+            self.listPsdRfresh()
         
         def addSharpenLv():
             itemIndexs = self.listPsd.selectedIndexes()
             for index in itemIndexs:
                 i = index.row()
                 l = NEED_SHARPEN_ITEM_DICT[i]
+                if l is None: l = self.exportSettings.sharpen.value()
                 if l<3 : 
                     NEED_SHARPEN_ITEM_DICT[i] = l+1
-                    self.listPsd.item(i).setText(self.listPsd.item(i).text()+SHARPEN_LEVEL_ICON[NEED_SHARPEN_ITEM_DICT[i]])
+                    self.listPsd.item(i).setText(EXPORT_FILE_PATH_LIST[i]+SHARPEN_LEVEL_ICON[1]*(l+1))
                 
             print(NEED_SHARPEN_ITEM_DICT)
         
@@ -516,9 +577,10 @@ class MainWindow(QMainWindow):
             for index in itemIndexs:
                 i = index.row()
                 l = NEED_SHARPEN_ITEM_DICT[i]
+                if l is None: l = self.exportSettings.sharpen.value()
                 if l>0 : 
                     NEED_SHARPEN_ITEM_DICT[i] = l-1
-                    self.listPsd.item(i).setText(self.listPsd.item(i).text()[:-1])
+                    self.listPsd.item(i).setText(EXPORT_FILE_PATH_LIST[i]+SHARPEN_LEVEL_ICON[1]*(l-1))
             print(NEED_SHARPEN_ITEM_DICT)
         def contextMenuEvent(position):
             font =QFont()
@@ -703,23 +765,11 @@ class MainWindow(QMainWindow):
         layout.addLayout(fileLayout)
         layout.addWidget(self.listPsd)
         
-        layout2 = QHBoxLayout()
-        layout2.addWidget(self.isSRGB)
-        # shrpen
-        #layout2.addWidget(isSharpen)
-        
         self.isCompressJpg2zip = QCheckBox("💼 压缩JPG为ZIP")
         self.isCompressJpg2zip.setChecked(False)
         self.isCompressSourceToMini = QCheckBox("缩小原图尺寸")
         self.isCompressSourceToMini.setToolTip("只在必要时启用，就算开启也【只压缩主体像素长宽都大于1500px】的图")
         self.isCompressJpg2zip.setChecked(False)
-        layout2.addWidget(self.isCompressBtn)
-        #layout2.addWidget(self.isCompressJpg2zip)
-        layout2.addWidget(self.isCompressSourceToMini)
-
-        layout3 = QHBoxLayout()
-        layout3.addLayout(clipWidth_height)
-        layout3.addLayout(paddingNum)
     
         
         
@@ -734,21 +784,25 @@ class MainWindow(QMainWindow):
         self.isSaveTiff.setChecked(True)
         self.isSaveTiff.setFixedWidth(50)
         
-        layout4=QHBoxLayout()
-        layout4.addWidget(saveLabel)
-        layout4.addWidget(self.isSaveJpg)
-        layout4.addWidget(self.isSaveTiff)
-        layout4.addWidget(compressBtn)
-        
-        
-        
-        layout.addLayout(layout3)
-        layout.addLayout(layout2)
-        layout.addLayout(layout4)
+        self.exportSettings = ExportSettingsPanel(self)
+        settingsScroll = QScrollArea()
+        settingsScroll.setWidgetResizable(True)
+        settingsScroll.setWidget(self.exportSettings)
+        settingsScroll.setMinimumWidth(460)
+        settingsScroll.setMinimumHeight(400)
+        settingsScroll.setFrameShape(QScrollArea.NoFrame)
+        layout.addWidget(compressBtn)
+        columns = QHBoxLayout()
+        columns.addLayout(layout, 1)
+        columns.addWidget(settingsScroll, 1)
 
         widget = QWidget()
-        widget.setLayout(layout)
+        widget.setLayout(columns)
         self.setCentralWidget(widget)
+
+    def closeEvent(self, event):
+        self.exportSettings.persist()
+        super().closeEvent(event)
 
 
 
@@ -774,7 +828,7 @@ def openFile():
         font.setPixelSize(12)
         window.setFont(font)
         window.setWindowIcon(QIcon(":/icon"))
-        window.resize(200,400)
+        window.resize(980,720)
         window.show()
 
         app.exec()

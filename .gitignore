@@ -2,6 +2,7 @@ Include
 Lib
 Scripts
 Modules/__pycache__
+tests/__pycache__/
 output
 openFile-uac.build
 openFile-uac.dist
