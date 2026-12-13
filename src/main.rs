@@ -7,6 +7,7 @@ mod photoshop_com;
 mod resize;
 mod settings;
 mod ui;
+mod uxp_install;
 
 use eframe::egui;
 use photoshop_com::{test_connection, PhotoshopComDefault, SingleInstanceGuard};
@@ -60,6 +61,21 @@ fn main() {
                 std::process::exit(1);
             }
         }
+    }
+
+    if args.iter().any(|a| a == "--uxp-status") {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+        let st = uxp_install::UxpInstaller::default().status();
+        println!(
+            "installed={} matches_builtin={} version={} index={} dir={}",
+            st.installed,
+            st.matches_builtin,
+            st.installed_version,
+            st.index_state,
+            st.plugin_dir.display()
+        );
+        std::process::exit(0);
     }
 
     if args.iter().any(|a| a == "--smoke-test") {

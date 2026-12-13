@@ -2,14 +2,16 @@
 
 use crate::files::{export_jpgs_to_zip, ExportItem};
 use crate::photoshop_com::{
-    resolve_target_from_snapshot, running_photoshop_instances, ComApp, PhotoshopComDefault,
-    PhotoshopInstall, ResolvedTarget,
+    graceful_quit_photoshop, memory_restart_threshold_mb, photoshop_process_ids, process_memory_mb,
+    resolve_target_from_snapshot, running_photoshop_instances, wait_photoshop_ready, ComApp,
+    PhotoshopComDefault, PhotoshopInstall, ResolvedTarget,
 };
 use crate::settings::ExportSettings;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 const EXPORT_JSX: &str = include_str!("jsx/export.jsx");
 const EMBEDDED_ATN: &[u8] = include_bytes!("../Assets/导出脚本初始化.atn");
@@ -55,6 +57,7 @@ pub struct ExportFileResult {
 #[derive(Debug, Clone)]
 pub enum BatchEvent {
     Started { total: usize, target_label: String },
+    RestartingPs { reason: String },
     FileDone { index: usize, result: ExportFileResult },
     ConnectionError { message: String },
     Finished {
@@ -62,9 +65,88 @@ pub enum BatchEvent {
         skipped_boundary: Vec<String>,
         unexpected_errors: Vec<String>,
         #[allow(dead_code)]
+        restarts: usize,
+        #[allow(dead_code)]
         zip_path: Option<PathBuf>,
         open_dir: Option<PathBuf>,
     },
+}
+
+/// Returns true if an error message looks like a transient Photoshop write/memory/COM/RPC
+/// failure that can recover cleanly after restarting Photoshop.
+pub fn is_restartable_ps_error(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    let non_restartable = [
+        "未找到 main",
+        "不是智能对象",
+        "需要放大",
+        "没有画布内的有效可见内容",
+        "无法检查 main",
+        "权限不匹配",
+        "只读",
+        "无写入权限",
+    ];
+    if non_restartable.iter().any(|k| lower.contains(k)) {
+        return false;
+    }
+    let restartable = [
+        "write error",
+        "写入错误",
+        "could not save",
+        "无法存储",
+        "scratch",
+        "暂存盘",
+        "not enough ram",
+        "内存不足",
+        "out of memory",
+        "general photoshop error",
+        "0x800706ba",
+        "0x8001010a",
+        "0x80010105",
+        "0x800706be",
+        "rpc",
+        "远程过程调用",
+        "photoshop 脚本执行失败",
+        "无法解析 photoshop 返回结果",
+    ];
+    restartable.iter().any(|k| lower.contains(k))
+}
+
+fn current_open_doc_count(app: &ComApp) -> Option<i32> {
+    app.do_javascript("String(app.documents.length)")
+        .ok()
+        .and_then(|s| s.trim().parse::<i32>().ok())
+}
+
+fn safe_restart_photoshop(
+    app: Option<ComApp>,
+    prog_id: &str,
+    had_user_docs_before_batch: bool,
+    is_error_recovery: bool,
+) -> Result<ComApp, String> {
+    if had_user_docs_before_batch {
+        return Err("批次开始前 Photoshop 已有其他打开的文档，已跳过自动重启以保护原稿。".to_string());
+    }
+    if let Some(ref com) = app {
+        if let Some(count) = current_open_doc_count(com) {
+            if count > 0 {
+                if !is_error_recovery {
+                    return Err(format!(
+                        "Photoshop 当前仍有 {count} 个打开的文档，已跳过自动重启以保护原稿。"
+                    ));
+                }
+                // Error recovery with 0 initial user docs: close any leftover batch document without saving.
+                let _ = com.do_javascript(
+                    "try { while(app.documents.length > 0) { app.documents[app.documents.length - 1].close(SaveOptions.DONOTSAVECHANGES); } } catch(e) {}",
+                );
+            }
+        }
+    }
+
+    let pids = photoshop_process_ids();
+    // Only allow force termination if recovering from a hung/crashed PS and we confirmed 0 pre-existing user docs.
+    graceful_quit_photoshop(app, &pids, is_error_recovery)?;
+    wait_photoshop_ready(prog_id, Duration::from_secs(45))
 }
 
 pub fn preflight_photoshop(manager: &PhotoshopComDefault) -> Result<ResolvedTarget, String> {
@@ -203,13 +285,18 @@ pub fn run_batch_export<F>(
         return;
     }
 
-    let app = match ComApp::connect_or_launch(&target.prog_id) {
+    let mut app = match ComApp::connect_or_launch(&target.prog_id) {
         Ok(a) => a,
         Err(err) => {
             on_event(BatchEvent::ConnectionError { message: err });
             return;
         }
     };
+
+    let had_user_docs = current_open_doc_count(&app).unwrap_or(0) > 0;
+    let mem_threshold_mb = memory_restart_threshold_mb();
+    let restart_every_n = settings.restart_every_n.max(0) as usize;
+    let auto_restart_on_issue = settings.auto_restart_on_issue;
 
     on_event(BatchEvent::Started {
         total: items.len(),
@@ -220,10 +307,62 @@ pub fn run_batch_export<F>(
     let mut skipped_boundary = Vec::new();
     let mut unexpected_errors = Vec::new();
     let mut exported_jpgs = Vec::new();
+    let mut since_last_restart = 0usize;
+    let mut total_restarts = 0usize;
+    let mut error_restarts = 0usize;
+    let mut consecutive_slow_files = 0usize;
 
     for (i, (item, out_dir)) in items.iter().zip(output_dirs.iter()).enumerate() {
         let sharpen = item.sharpen_override.unwrap_or(settings.sharpen);
-        match export_single_file(&app, &item.source_path, out_dir, settings, sharpen) {
+        let started_at = Instant::now();
+
+        let mut attempt = export_single_file(&app, &item.source_path, out_dir, settings, sharpen);
+
+        // If a transient write/memory/COM error occurred, safely restart PS and retry this file ONCE.
+        let need_retry = match &attempt {
+            Err(err) => auto_restart_on_issue && is_restartable_ps_error(err),
+            Ok(res) => {
+                !res.ok
+                    && !res.skipped_enlargement
+                    && !res.skipped_boundary
+                    && res.main_type != "not_main"
+                    && auto_restart_on_issue
+                    && is_restartable_ps_error(&res.message)
+            }
+        };
+
+        if need_retry && error_restarts < 3 && !had_user_docs && settings.close_document {
+            let reason = match &attempt {
+                Err(e) => format!("检测到 PS 异常/写出失败（{e}），正在重启续导"),
+                Ok(r) => format!("检测到 PS 写出异常（{}），正在重启续导", r.message),
+            };
+            on_event(BatchEvent::RestartingPs { reason });
+            error_restarts += 1;
+            match safe_restart_photoshop(Some(app), &target.prog_id, had_user_docs, true) {
+                Ok(fresh_app) => {
+                    app = fresh_app;
+                    total_restarts += 1;
+                    since_last_restart = 0;
+                    consecutive_slow_files = 0;
+                    attempt = export_single_file(&app, &item.source_path, out_dir, settings, sharpen);
+                }
+                Err(restart_err) => {
+                    on_event(BatchEvent::ConnectionError {
+                        message: format!("自动重启 Photoshop 失败，批次已中止：{restart_err}"),
+                    });
+                    return;
+                }
+            }
+        }
+
+        let elapsed = started_at.elapsed();
+        if elapsed >= Duration::from_secs(75) {
+            consecutive_slow_files += 1;
+        } else {
+            consecutive_slow_files = 0;
+        }
+
+        match attempt {
             Ok(res) => {
                 if res.skipped_enlargement {
                     skipped_enlargement.push(format!("{}\n{}", item.source_path.display(), res.message));
@@ -252,6 +391,56 @@ pub fn run_batch_export<F>(
                 });
             }
         }
+
+        since_last_restart += 1;
+
+        // Proactive safe restart between files (never after the last file, never if user had open docs).
+        let has_more = i + 1 < items.len();
+        if has_more && !had_user_docs && settings.close_document {
+            let ps_mem_mb = photoshop_process_ids()
+                .first()
+                .and_then(|&pid| process_memory_mb(pid))
+                .unwrap_or(0);
+            let proactive_reason = if restart_every_n > 0 && since_last_restart >= restart_every_n {
+                Some(format!("已连续处理 {since_last_restart} 个文件，正在安全重启 PS 释放内存"))
+            } else if auto_restart_on_issue && ps_mem_mb >= mem_threshold_mb {
+                Some(format!(
+                    "Photoshop 内存占用较高（{} MB >= {} MB），正在安全重启释放内存",
+                    ps_mem_mb, mem_threshold_mb
+                ))
+            } else if auto_restart_on_issue && consecutive_slow_files >= 2 {
+                Some("连续 2 个文件耗时异常偏长，正在安全重启 PS 防止卡顿".to_string())
+            } else {
+                None
+            };
+
+            if let Some(reason) = proactive_reason {
+                on_event(BatchEvent::RestartingPs { reason });
+                match safe_restart_photoshop(Some(app), &target.prog_id, had_user_docs, false) {
+                    Ok(fresh_app) => {
+                        app = fresh_app;
+                        total_restarts += 1;
+                        since_last_restart = 0;
+                        consecutive_slow_files = 0;
+                    }
+                    Err(err) => {
+                        // Reconnect if we failed to quit; don't abort unnecessarily if PS is still usable.
+                        match wait_photoshop_ready(&target.prog_id, Duration::from_secs(15)) {
+                            Ok(reconnected) => {
+                                app = reconnected;
+                                since_last_restart = 0;
+                            }
+                            Err(_) => {
+                                on_event(BatchEvent::ConnectionError {
+                                    message: format!("安全重启 Photoshop 失败：{err}"),
+                                });
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     let zip_path = if zip_jpgs && !settings.permissive {
@@ -276,6 +465,7 @@ pub fn run_batch_export<F>(
         skipped_enlargement,
         skipped_boundary,
         unexpected_errors,
+        restarts: total_restarts,
         zip_path,
         open_dir,
     });
@@ -461,5 +651,15 @@ mod tests {
         let mut perms = fs::metadata(&existing_jpg).unwrap().permissions();
         perms.set_readonly(false);
         fs::set_permissions(&existing_jpg, perms).unwrap();
+    }
+
+    #[test]
+    fn restartable_error_classifier_distinguishes_ps_failures_from_content_errors() {
+        assert!(is_restartable_ps_error("Photoshop 脚本执行失败：Could not save because of a write error"));
+        assert!(is_restartable_ps_error("RPC 服务器不可用 (0x800706BA)"));
+        assert!(is_restartable_ps_error("General Photoshop error occurred"));
+        assert!(!is_restartable_ps_error("未找到 MAIN 图层或图层组。"));
+        assert!(!is_restartable_ps_error("需要放大：可用尺寸 600×600 px"));
+        assert!(!is_restartable_ps_error("目标文件为只读，无法覆盖写入"));
     }
 }

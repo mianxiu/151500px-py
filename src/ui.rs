@@ -14,6 +14,7 @@ use crate::photoshop_com::{
     PhotoshopComDefault, PhotoshopInstall, RunningPhotoshop,
 };
 use crate::settings::{ExportSettings, SettingsStore};
+use crate::uxp_install::{UxpInstaller, UxpStatus, PLUGIN_VERSION as UXP_BUILTIN_VERSION};
 use eframe::egui::{
     self, Align2, Color32, ColorImage, Context, FontData, FontDefinitions, FontFamily, FontId,
     Painter, Pos2, Rect, Response, RichText, Rounding, ScrollArea, Sense, Stroke, TextStyle,
@@ -60,6 +61,7 @@ pub struct ExportApp {
     settings: ExportSettings,
     size_text: String,
     padding_text: String,
+    restart_n_text: String,
 
     com_manager: PhotoshopComDefault,
     com_status: Option<ComStatus>,
@@ -67,6 +69,11 @@ pub struct ExportApp {
     selected_com_id: Option<String>,
     com_tip: String,
     com_tip_ok: Option<bool>,
+
+    uxp_installer: UxpInstaller,
+    uxp_status: UxpStatus,
+    uxp_tip: String,
+    uxp_tip_ok: Option<bool>,
 
     items: Vec<ExportItem>,
     selected_rows: BTreeSet<usize>,
@@ -77,6 +84,7 @@ pub struct ExportApp {
     exporting: bool,
     export_progress: (usize, usize),
     export_target_label: String,
+    export_restart_reason: String,
     export_rx: Option<Receiver<BatchEvent>>,
 
     show_options_window: bool,
@@ -98,18 +106,26 @@ impl ExportApp {
 
         let size_text = settings.size.to_string();
         let padding_text = settings.padding.to_string();
+        let restart_n_text = settings.restart_every_n.to_string();
+        let uxp_installer = UxpInstaller::default();
+        let uxp_status = uxp_installer.status();
 
         let mut app = Self {
             store,
             settings,
             size_text,
             padding_text,
+            restart_n_text,
             com_manager: PhotoshopComDefault::default(),
             com_status: None,
             running_ps: Vec::new(),
             selected_com_id: None,
             com_tip: "免管理员权限切换当前用户默认 COM，可随时恢复。".to_string(),
             com_tip_ok: None,
+            uxp_installer,
+            uxp_status,
+            uxp_tip: "内置于本程序，免 .ccx；支持 PS 23.3+（安装/卸载需先关闭 PS）。".to_string(),
+            uxp_tip_ok: None,
             items: Vec::new(),
             selected_rows: BTreeSet::new(),
             last_clicked_row: None,
@@ -117,6 +133,7 @@ impl ExportApp {
             exporting: false,
             export_progress: (0, 0),
             export_target_label: String::new(),
+            export_restart_reason: String::new(),
             export_rx: None,
             show_options_window: false,
             show_tip_window: false,
@@ -196,6 +213,9 @@ impl ExportApp {
         if let Ok((size, padding)) = self.parse_size_inputs() {
             self.settings.size = size;
             self.settings.padding = padding;
+        }
+        if let Ok(n) = self.restart_n_text.trim().parse::<i32>() {
+            self.settings.restart_every_n = n.clamp(0, 500);
         }
         if !self.settings.jpg && !self.settings.tiff {
             return;
@@ -286,6 +306,7 @@ impl ExportApp {
         self.exporting = true;
         self.export_progress = (0, items.len());
         self.export_target_label.clear();
+        self.export_restart_reason.clear();
         self.export_rx = Some(rx);
 
         thread::spawn(move || {
@@ -309,8 +330,13 @@ impl ExportApp {
                 BatchEvent::Started { total, target_label } => {
                     self.export_progress = (0, total);
                     self.export_target_label = target_label;
+                    self.export_restart_reason.clear();
+                }
+                BatchEvent::RestartingPs { reason } => {
+                    self.export_restart_reason = reason;
                 }
                 BatchEvent::FileDone { index, result } => {
+                    self.export_restart_reason.clear();
                     self.export_progress.0 = (index + 1).min(self.export_progress.1);
                     if let Some(item) = self.items.get_mut(index) {
                         if result.skipped_enlargement {
@@ -348,10 +374,12 @@ impl ExportApp {
                     skipped_enlargement,
                     skipped_boundary,
                     unexpected_errors,
+                    restarts: _,
                     open_dir,
                     ..
                 } => {
                     finished = true;
+                    self.export_restart_reason.clear();
                     if let Some(dir) = open_dir {
                         open_folder_in_explorer(&dir);
                     }
@@ -488,11 +516,11 @@ impl ExportApp {
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
-            .default_width(340.0)
+            .default_width(352.0)
             .show(ctx, |ui| {
-                ui.set_min_width(320.0);
-                ui.set_max_width(340.0);
-
+                ui.set_min_width(336.0);
+                ui.set_max_width(352.0);
+                ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
                 let mode_text = if self.settings.permissive {
                     "当前：宽容模式（点击切回正常模式）"
                 } else {
@@ -506,9 +534,102 @@ impl ExportApp {
                     self.mark_dirty();
                 }
                 ui.add_space(2.0);
-                if classic_checkbox(ui, &mut self.settings.close_document, "自动关闭文档", None) {
+                if classic_checkbox(ui, &mut self.settings.close_document, "自动关闭文档（每文件自动清缓存）", None) {
                     self.mark_dirty();
                 }
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    ui.label("每导出");
+                    if classic_line_edit(
+                        ui,
+                        &mut self.restart_n_text,
+                        46.0,
+                        "设为 0 关闭定期重启；默认 25。仅在 PS 无其他打开文档时自动安全重启。",
+                    ) {
+                        self.restart_n_text.retain(|c| c.is_ascii_digit());
+                        self.mark_dirty();
+                    }
+                    ui.label("个文件自动安全重启 PS（0=关）");
+                });
+                if classic_checkbox(
+                    ui,
+                    &mut self.settings.auto_restart_on_issue,
+                    "写出失败 / 内存过高 / 连续卡顿时自动重启续导",
+                    None,
+                ) {
+                    self.mark_dirty();
+                }
+
+                ui.add_space(6.0);
+                ui.separator();
+                ui.add_space(4.0);
+
+                ui.label(RichText::new("PS 内置动作面板（UXP，支持一次撤销）").strong());
+                ui.add_space(2.0);
+                let (uxp_label, uxp_col) = if !self.uxp_status.installed {
+                    ("未安装（仍可使用顶部「导入动作 .atn」）".to_string(), Color32::from_rgb(105, 105, 105))
+                } else if self.uxp_status.matches_builtin
+                    && (self.uxp_status.index_state == "registered" || self.uxp_status.index_state == "directory")
+                {
+                    (
+                        format!("已安装 v{}（已就绪，PS 菜单「增效工具」打开）", self.uxp_status.installed_version),
+                        Color32::from_rgb(26, 128, 56),
+                    )
+                } else {
+                    (
+                        format!(
+                            "已安装 v{}（可更新至 v{} 或修复登记）",
+                            self.uxp_status.installed_version, UXP_BUILTIN_VERSION
+                        ),
+                        Color32::from_rgb(184, 110, 16),
+                    )
+                };
+                ui.add(egui::Label::new(RichText::new(uxp_label).small().color(uxp_col)).wrap());
+                ui.add_space(3.0);
+                ui.horizontal_wrapped(|ui| {
+                    let install_text = if self.uxp_status.installed {
+                        "更新 / 重装 UXP 面板"
+                    } else {
+                        "一键安装 PS 面板 (UXP)"
+                    };
+                    if classic_button(ui, install_text, Vec2::new(152.0, 24.0), None, true).clicked() {
+                        match self.uxp_installer.install() {
+                            Ok(msg) => {
+                                self.uxp_status = self.uxp_installer.status();
+                                self.uxp_tip = msg;
+                                self.uxp_tip_ok = Some(true);
+                            }
+                            Err(err) => {
+                                self.uxp_tip = err;
+                                self.uxp_tip_ok = Some(false);
+                            }
+                        }
+                    }
+                    ui.add_enabled_ui(self.uxp_status.installed, |ui| {
+                        if classic_button(ui, "卸载", Vec2::new(54.0, 24.0), None, false).clicked() {
+                            match self.uxp_installer.uninstall() {
+                                Ok(msg) => {
+                                    self.uxp_status = self.uxp_installer.status();
+                                    self.uxp_tip = msg;
+                                    self.uxp_tip_ok = Some(true);
+                                }
+                                Err(err) => {
+                                    self.uxp_tip = err;
+                                    self.uxp_tip_ok = Some(false);
+                                }
+                            }
+                        }
+                    });
+                    if classic_button(ui, "刷新", Vec2::new(50.0, 24.0), None, false).clicked() {
+                        self.uxp_status = self.uxp_installer.status();
+                    }
+                });
+                let uxp_tip_col = match self.uxp_tip_ok {
+                    Some(true) => Color32::from_rgb(26, 128, 56),
+                    Some(false) => Color32::from_rgb(196, 52, 42),
+                    None => Color32::from_rgb(105, 105, 105),
+                };
+                ui.add(egui::Label::new(RichText::new(&self.uxp_tip).small().color(uxp_tip_col)).wrap());
 
                 ui.add_space(6.0);
                 ui.separator();
@@ -663,6 +784,7 @@ impl ExportApp {
                         );
                     }
                 }
+                });
             });
         self.show_options_window = open;
     }
@@ -819,10 +941,11 @@ impl eframe::App for ExportApp {
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if classic_button(ui, "", Vec2::new(26.0, 24.0), Some(IconKind::Gear), false)
-                            .on_hover_text("选项：切换默认 Photoshop 版本、模式与自动关闭文档")
+                            .on_hover_text("选项：PS 面板安装、自动重启保护、默认 Photoshop 版本与模式")
                             .clicked()
                         {
                             self.refresh_com(None);
+                            self.uxp_status = self.uxp_installer.status();
                             self.show_options_window = true;
                         }
                         if classic_button(ui, "说明", Vec2::new(56.0, 24.0), Some(IconKind::Book), false)
@@ -1074,12 +1197,18 @@ impl eframe::App for ExportApp {
                 if self.exporting {
                     let (done, total) = self.export_progress;
                     let frac = if total > 0 { done as f32 / total as f32 } else { 0.0 };
-                    ui.add_sized(
+                    let text = if self.export_restart_reason.is_empty() {
+                        format!("导出中 {done}/{total}")
+                    } else {
+                        format!("重启PS续导 {done}/{total}")
+                    };
+                    let bar = ui.add_sized(
                         [btn_w, 26.0],
-                        egui::ProgressBar::new(frac)
-                            .text(format!("导出中 {done}/{total}"))
-                            .animate(true),
+                        egui::ProgressBar::new(frac).text(text).animate(true),
                     );
+                    if !self.export_restart_reason.is_empty() {
+                        bar.on_hover_text(&self.export_restart_reason);
+                    }
                 } else {
                     let label = if permissive { "导出(宽容)" } else { "导出" };
                     if classic_button(ui, label, Vec2::new(btn_w, 26.0), Some(IconKind::Export), true).clicked() {
@@ -1104,6 +1233,7 @@ impl eframe::App for ExportApp {
                     ui.add_enabled_ui(!self.exporting, |ui| {
                         if classic_button(ui, "切换PS", Vec2::new(54.0, 20.0), None, false).clicked() {
                             self.refresh_com(None);
+                            self.uxp_status = self.uxp_installer.status();
                             self.show_options_window = true;
                         }
                     });
@@ -1710,7 +1840,7 @@ fn configure_classic_windows_visuals(ctx: &Context) {
 }
 
 pub fn window_title() -> String {
-    let base = "151500PX-Export 0.5.0";
+    let base = "151500PX-Export 0.5.1";
     if is_current_process_elevated() {
         format!("{base} [UAC]")
     } else {

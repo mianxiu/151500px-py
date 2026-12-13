@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>1500PX 导出助手</title>
+  <style>
+    :root {
+      --bg: var(--uxp-host-background-color, #323232);
+      --fg: var(--uxp-host-text-color, #e8e8e8);
+      --muted: rgba(160, 160, 160, 0.9);
+      --border: var(--uxp-host-border-color, rgba(128, 128, 128, 0.35));
+      --card: rgba(128, 128, 128, 0.12);
+      --hover: var(--uxp-host-widget-hover-background-color, rgba(128, 128, 128, 0.24));
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 8px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      font-size: 12px;
+      user-select: none;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 7px 8px;
+      margin-bottom: 8px;
+    }
+    .doc-name {
+      font-weight: 600;
+      margin-bottom: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 3px 0;
+    }
+    .label { opacity: 0.8; }
+    .badge {
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .ok { background: rgba(46, 160, 67, 0.25); color: #56d364; }
+    .warn { background: rgba(210, 153, 34, 0.25); color: #e3b341; }
+    .err { background: rgba(248, 81, 73, 0.25); color: #ff7b72; }
+    .info { background: rgba(56, 139, 253, 0.25); color: #79c0ff; }
+    .neutral { background: rgba(128, 128, 128, 0.22); color: var(--fg); opacity: 0.8; }
+    .section-title {
+      font-size: 11px;
+      opacity: 0.72;
+      margin: 4px 0 5px 1px;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      margin-bottom: 6px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .btn:hover { background: var(--hover); border-color: #2b88d8; }
+    .btn-primary {
+      background: #0d6efd;
+      border-color: #0b5ed7;
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .btn-primary:hover { background: #1c7dff; }
+    .btn-sub {
+      display: block;
+      font-size: 10.5px;
+      opacity: 0.78;
+      margin-top: 1px;
+    }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+      gap: 6px;
+    }
+    .status {
+      font-size: 11px;
+      opacity: 0.85;
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-btn {
+      padding: 3px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .mini-btn:hover { background: var(--hover); }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div id="docName" class="doc-name">未打开文档</div>
+    <div class="row"><span class="label">MAIN 主体</span><span id="badgeMain" class="badge neutral">—</span></div>
+    <div class="row"><span class="label">SIZE 尺寸图</span><span id="badgeSize" class="badge neutral">—</span></div>
+    <div class="row"><span class="label">不压缩标记</span><span id="badgeTag" class="badge neutral">—</span></div>
+  </div>
+
+  <div class="section-title">一键图层整理（支持一次 Ctrl+Z 撤销）</div>
+  <button id="btnInitMain" class="btn btn-primary">
+    一键初始化 MAIN 组
+    <span class="btn-sub">自动忽略背景层与 SIZE，将全部内容收进 MAIN 组</span>
+  </button>
+  <button id="btnSetMain" class="btn">
+    选中设为 MAIN
+    <span class="btn-sub">单组/智能对象直接改名，多选或普通层自动编组</span>
+  </button>
+  <button id="btnSetSize" class="btn">
+    选中设为 / 新建 SIZE 组
+    <span class="btn-sub">有选中层时编组命名 SIZE，否则新建空 SIZE 组</span>
+  </button>
+  <button id="btnToggleDontMerge" class="btn">
+    切换不压缩标记（MIAN-DONTMERGE）
+    <span class="btn-sub">有标记则移除，无标记则在顶层添加</span>
+  </button>
+
+  <div class="footer">
+    <span id="statusText" class="status">就绪</span>
+    <button id="btnRefresh" class="mini-btn">刷新</button>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>

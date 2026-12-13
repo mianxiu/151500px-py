@@ -41,6 +41,18 @@ pub struct ExportSettings {
     pub resolution_unit: String,
     pub dont_enlarge: bool,
     pub resample: String,
+    #[serde(default = "default_restart_every_n")]
+    pub restart_every_n: i32,
+    #[serde(default = "default_auto_restart_on_issue")]
+    pub auto_restart_on_issue: bool,
+}
+
+fn default_restart_every_n() -> i32 {
+    25
+}
+
+fn default_auto_restart_on_issue() -> bool {
+    true
 }
 
 impl Default for ExportSettings {
@@ -72,6 +84,8 @@ impl Default for ExportSettings {
             resolution_unit: "ppi".to_string(),
             dont_enlarge: true,
             resample: "bicubic_sharper".to_string(),
+            restart_every_n: 25,
+            auto_restart_on_issue: true,
         }
     }
 }
@@ -133,6 +147,9 @@ impl ExportSettings {
         // Application-level invariants (including legacy presets).
         self.jpeg_quality = 12;
         self.dont_enlarge = true;
+        if !(0..=500).contains(&self.restart_every_n) {
+            self.restart_every_n = d.restart_every_n;
+        }
         self
     }
 
@@ -186,6 +203,8 @@ impl ExportSettings {
         s.resolution_unit = get_str("resolution_unit", &s.resolution_unit);
         s.dont_enlarge = get_bool("dont_enlarge", s.dont_enlarge);
         s.resample = get_str("resample", &s.resample);
+        s.restart_every_n = get_i32("restart_every_n", s.restart_every_n);
+        s.auto_restart_on_issue = get_bool("auto_restart_on_issue", s.auto_restart_on_issue);
         s.normalize()
     }
 

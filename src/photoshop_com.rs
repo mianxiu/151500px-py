@@ -445,8 +445,10 @@ impl PhotoshopComDefault {
 
 #[cfg(windows)]
 pub use win_impl::{
-    is_current_process_elevated, open_folder_in_explorer, relaunch_elevated,
-    running_photoshop_instances, test_connection, ComApp, SingleInstanceGuard,
+    graceful_quit_photoshop, is_current_process_elevated, memory_restart_threshold_mb,
+    open_folder_in_explorer, photoshop_process_ids, process_memory_mb, relaunch_elevated,
+    running_photoshop_instances, test_connection, wait_photoshop_ready, ComApp,
+    SingleInstanceGuard,
 };
 
 #[cfg(windows)]
@@ -477,15 +479,20 @@ mod win_impl {
         TH32CS_SNAPPROCESS,
     };
     use windows::Win32::System::Ole::GetActiveObject;
+    use windows::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX,
+    };
     use windows::Win32::System::Registry::{
         RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW,
         RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CLASSES_ROOT,
         HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE, KEY_WOW64_32KEY,
         KEY_WOW64_64KEY, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
     };
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows::Win32::System::Threading::{
         CreateMutexW, GetCurrentProcessId, OpenProcess, OpenProcessToken,
-        QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
     };
     use windows::Win32::System::Variant::VariantClear;
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -1163,7 +1170,7 @@ mod win_impl {
         info.rid.map(|r| r >= 0x3000).unwrap_or(false)
     }
 
-    fn photoshop_process_ids() -> Vec<u32> {
+    pub fn photoshop_process_ids() -> Vec<u32> {
         let Ok(snap) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
             return Vec::new();
         };
@@ -1292,6 +1299,131 @@ mod win_impl {
                 SW_SHOWNORMAL,
             );
         }
+    }
+
+    pub fn process_memory_mb(pid: u32) -> Option<u64> {
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+        let mut counters = PROCESS_MEMORY_COUNTERS_EX {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            ..Default::default()
+        };
+        let ok = unsafe {
+            K32GetProcessMemoryInfo(
+                handle,
+                (&mut counters as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+                size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            )
+        }
+        .as_bool();
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        if !ok {
+            return None;
+        }
+        let bytes = counters.PrivateUsage.max(counters.WorkingSetSize) as u64;
+        Some(bytes / (1024 * 1024))
+    }
+
+    pub fn memory_restart_threshold_mb() -> u64 {
+        let mut status = MEMORYSTATUSEX {
+            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GlobalMemoryStatusEx(&mut status) }.is_ok() {
+            let total_mb = status.ullTotalPhys / (1024 * 1024);
+            // Trigger proactive restart once PS exceeds ~55% of physical RAM (clamped 6 GB .. 20 GB).
+            return ((total_mb * 55) / 100).clamp(6144, 20480);
+        }
+        8192
+    }
+
+    pub fn graceful_quit_photoshop(
+        app: Option<ComApp>,
+        expected_pids: &[u32],
+        allow_force_kill_hung: bool,
+    ) -> Result<(), String> {
+        // Ask Photoshop to exit cleanly via Action Manager ("quit") when COM is responsive.
+        if let Some(com) = app {
+            let _ = com.do_javascript(
+                "try { executeAction(charIDToTypeID('quit'), undefined, DialogModes.NO); } catch(e) {}",
+            );
+            drop(com);
+        }
+
+        let target_set: std::collections::HashSet<u32> = expected_pids.iter().copied().collect();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+        while std::time::Instant::now() < deadline {
+            let alive = photoshop_process_ids();
+            let still_running = if target_set.is_empty() {
+                !alive.is_empty()
+            } else {
+                alive.iter().any(|p| target_set.contains(p))
+            };
+            if !still_running {
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+
+        if allow_force_kill_hung {
+            let alive = photoshop_process_ids();
+            for pid in alive {
+                if !target_set.is_empty() && !target_set.contains(&pid) {
+                    continue;
+                }
+                if let Ok(handle) = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) } {
+                    let _ = unsafe { TerminateProcess(handle, 1) };
+                    unsafe {
+                        let _ = CloseHandle(handle);
+                    }
+                }
+            }
+            let kill_deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+            while std::time::Instant::now() < kill_deadline {
+                let alive = photoshop_process_ids();
+                let still_running = if target_set.is_empty() {
+                    !alive.is_empty()
+                } else {
+                    alive.iter().any(|p| target_set.contains(p))
+                };
+                if !still_running {
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+
+        Err("等待 Photoshop 退出超时，未强行中断（可能存在未保存弹窗）。".to_string())
+    }
+
+    pub fn wait_photoshop_ready(prog_id: &str, timeout: std::time::Duration) -> Result<ComApp, String> {
+        let deadline = std::time::Instant::now() + timeout;
+        let mut last_err = String::new();
+        let mut launched = false;
+        while std::time::Instant::now() < deadline {
+            let attempt = if !launched {
+                launched = true;
+                ComApp::connect_or_launch(prog_id)
+            } else {
+                ComApp::attach_only(prog_id).or_else(|_| ComApp::connect_or_launch(prog_id))
+            };
+            match attempt {
+                Ok(app) => {
+                    if app.do_javascript("String(app.documents.length)").is_ok() {
+                        return Ok(app);
+                    }
+                    last_err = "Photoshop 仍在初始化".to_string();
+                }
+                Err(err) => {
+                    last_err = err;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(700));
+        }
+        Err(format!("重新启动 Photoshop 超时（{}）：{last_err}", prog_id))
     }
 
     pub fn relaunch_elevated() -> Result<(), String> {

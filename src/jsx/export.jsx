@@ -713,6 +713,7 @@
 
         if (cfg.close_document) {
             doc.close(SaveOptions.DONOTSAVECHANGES);
+            try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
         }
 
         return encodeResult({
