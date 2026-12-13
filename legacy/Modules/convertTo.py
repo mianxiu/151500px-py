@@ -1,7 +1,7 @@
 
 # Import built-in modules
 
-import os,zipfile
+import os, sys, zipfile
 import psActionScript
 # import photoshop.api as ps
 
@@ -14,6 +14,22 @@ from photoshop import Session
 from Modules.exportSettings import normalize
 from Modules.exportResize import apply_resize, ensure_no_enlargement, EnlargeRequired
 from Modules.exportBounds import measure_main, shrink_main, BoundaryError
+from Modules.photoshopCom import PhotoshopConnectionError, prepare_session_version
+
+
+def _has_real_photoshop_api():
+    mod = sys.modules.get("photoshop")
+    if mod is not None and not hasattr(mod, "__path__") and not hasattr(mod, "api"):
+        return False
+    return True
+
+
+def preflight_photoshop():
+    """Validate and bind the target Photoshop COM version before starting a batch."""
+    if not _has_real_photoshop_api():
+        return None
+    suffix, target = prepare_session_version(prefer_running=True)
+    return {"suffix": suffix, "target": target}
 
 MAIN = "MAIN"
 MAIN_DONT_MERGE = "MIAN-DONTMERGE"
@@ -65,8 +81,15 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
     if paddingSize<0 or paddingSize>200: paddingSize = 10
 
     def open():
-            
-        with Session(PSBFilePath, action="open") as ps:
+        session_kwargs = {}
+        if _has_real_photoshop_api():
+            suffix, _ = prepare_session_version(prefer_running=True)
+            if suffix:
+                session_kwargs["ps_version"] = suffix
+        setter = getattr(psActionScript, "set_app", None)
+        with Session(PSBFilePath, action="open", **session_kwargs) as ps:
+            if callable(setter):
+                setter(ps.app)
             skip_state.update(document=ps.active_document, app=ps.app,
                               history=ps.active_document.activeHistoryState,
                               ruler_units=ps.app.preferences.rulerUnits,
@@ -407,10 +430,13 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
     # IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
     # c = open()
 
+    setter = getattr(psActionScript, "set_app", None)
     try:   
        global IS_MAIN_TYPE
        IS_MAIN_TYPE = IS_MAIN_TYPE.fromkeys(IS_MAIN_TYPE,False)
        c = open()
+    except PhotoshopConnectionError as error:
+        return False, dict(IS_MAIN_TYPE, CONNECTION_ERROR=True, MESSAGE=str(error))
     except (EnlargeRequired, BoundaryError) as error:
         # Undo preparation when a file is skipped, including when kept open.
         if skip_state:
@@ -423,9 +449,12 @@ def exportFile(isSRGB=True,isCompress=True,filePath='',exportPath='',isSaveTIFF=
                     skip_state["document"].close(2)  # SaveOptions.DoNotSaveChanges
         return False, dict(IS_MAIN_TYPE, SKIPPED_ENLARGEMENT=isinstance(error, EnlargeRequired),
                            SKIPPED_BOUNDARY=isinstance(error, BoundaryError), MESSAGE=str(error))
-    except:
-        return None,IS_MAIN_TYPE
+    except Exception as error:
+        return None, dict(IS_MAIN_TYPE, MESSAGE=str(error))
     else:
         print(IS_MAIN_TYPE)
         return c,IS_MAIN_TYPE
+    finally:
+        if callable(setter):
+            setter(None)
 

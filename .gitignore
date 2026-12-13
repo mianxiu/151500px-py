@@ -3,6 +3,8 @@ Lib
 Scripts
 Modules/__pycache__
 tests/__pycache__/
+__pycache__/
+*.pyc
 output
 openFile-uac.build
 openFile-uac.dist
@@ -15,3 +17,4 @@ resources_rc.py
 /share
 openFile.dist
 logs
+/target

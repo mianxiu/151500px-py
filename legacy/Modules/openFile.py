@@ -16,7 +16,7 @@ from Modules.exportSettingsPanel import ExportSettingsPanel
 #todo MAIN子组内的调整图层转智能对象后失效
 #todo 细节图压缩后保留了过多无效内容
 WINDOW_TITILE="151500PX-Export "
-VERSION = " "+"Beta 2026-10-12"
+VERSION = " "+"Beta 2026-12-12"
 ISUAC = " [UAC]"
 
 PS_CONNECT_TEST = {
@@ -322,6 +322,11 @@ class MainWindow(QMainWindow):
                 self.listPsd.setEnabled(True)
 
     def _export_files(self, output_paths, settings):
+            import Modules.convertTo as convertTo
+            preflight = getattr(convertTo, "preflight_photoshop", None)
+            if callable(preflight):
+                preflight()
+
             self.setEnabled(False)
 
             self.listPsd.setEnabled(False)
@@ -340,9 +345,10 @@ class MainWindow(QMainWindow):
             compressMainLayerTextIcon = "🟩 "
             compressFaileTextIcon = "⛔ "
 
-            import Modules.convertTo as convertTo
             skipped = []
             boundary_errors = []
+            connection_error = ""
+            unexpected_errors = []
             
             for i in range(listLength):
 
@@ -368,7 +374,14 @@ class MainWindow(QMainWindow):
 
                 
                 
-                if c[1].get("SKIPPED_ENLARGEMENT"):
+                if c[1].get("CONNECTION_ERROR"):
+                    reason = c[1].get("MESSAGE", "无法连接 Photoshop")
+                    self.listPsd.item(i).setText("⛔ 连接失败 " + self.listPsd.item(i).text())
+                    self.listPsd.item(i).setToolTip(reason)
+                    connection_error = reason
+                    QApplication.processEvents()
+                    break
+                elif c[1].get("SKIPPED_ENLARGEMENT"):
                     reason = c[1]["MESSAGE"]
                     self.listPsd.item(i).setText("⏭ 已跳过（需要放大） " + self.listPsd.item(i).text())
                     self.listPsd.item(i).setToolTip(reason)
@@ -392,8 +405,18 @@ class MainWindow(QMainWindow):
                 elif c[0] == False:
                     self.listPsd.item(i).setText(compressFaileTextIcon+self.listPsd.item(i).text())
                 else:
+                    reason = c[1].get("MESSAGE", "") if isinstance(c[1], dict) else ""
                     self.listPsd.item(i).setText('❓ '+self.listPsd.item(i).text())
+                    if reason:
+                        self.listPsd.item(i).setToolTip(reason)
+                        unexpected_errors.append(EXPORT_FILE_PATH_LIST[i] + "\n" + reason)
                 QApplication.processEvents()
+
+            if connection_error:
+                self.setEnabled(True)
+                self.listPsd.setEnabled(True)
+                QMessageBox.warning(self, "无法连接 Photoshop", connection_error)
+                return
               
             if self.isCompressJpg2zip.isChecked() and not self.isAnyoneFirstSets.isChecked():
                 print(self.isCompressJpg2zip.isChecked(),SELECT_FOLDER_PATH)
@@ -420,6 +443,14 @@ class MainWindow(QMainWindow):
                 notice.setText("{} 个文件无法确认 MAIN 的可见内容，已跳过且未导出。".format(len(boundary_errors)))
                 notice.setInformativeText("点击“显示详细信息”查看文件和原因。")
                 notice.setDetailedText("\n\n".join(boundary_errors))
+                notice.exec()
+            if unexpected_errors:
+                notice = QMessageBox(self)
+                notice.setWindowTitle("部分文件导出异常")
+                notice.setIcon(QMessageBox.Warning)
+                notice.setText("{} 个文件导出过程中发生错误。".format(len(unexpected_errors)))
+                notice.setInformativeText("点击“显示详细信息”查看具体错误原因。")
+                notice.setDetailedText("\n\n".join(unexpected_errors))
                 notice.exec()
 
     def __init__(self):
@@ -448,7 +479,12 @@ class MainWindow(QMainWindow):
                 p = os.path.join(dir.path(),'20230221.atn')
                 print(p)
                 QFile.copy(":/atn",p)
-                psActionScript.loadAtnFile(p)
+                try:
+                    psActionScript.loadAtnFile(p)
+                except Exception as error:
+                    QMessageBox.warning(self, "导入PS动作失败", str(error))
+                else:
+                    QMessageBox.information(self, "导入PS动作", "已导入初始化 MAIN 动作到 Photoshop。")
 
         def loadPhotoshopAtn():
             font = QFont()
@@ -723,15 +759,10 @@ class MainWindow(QMainWindow):
         self.isCloseFileBtn.setChecked(True)
 
         def testBtn():
-            
-            appSokect.close()
-            appLocalServer.close()
-            app.quit()
-            time.sleep(3)
-            checkConnectPs()
-            return
+            self.exportSettings.test_photoshop_connection(show_dialog=True)
         
-        self.testBtn = QPushButton("测试运行")
+        self.testBtn = QPushButton("测试 PS 连接")
+        self.testBtn.setToolTip("只读检测 Photoshop COM 连通性与权限状态，不会关闭或重启 Photoshop。")
         self.testBtn.clicked.connect(testBtn)
         
         settingVbox = QVBoxLayout()

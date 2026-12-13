@@ -1,4 +1,5 @@
-"""Bridge-style export settings and reusable named presets."""
+"""Bridge-style export settings, reusable named presets, and Photoshop COM selector."""
+import sys
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox,
                               QFormLayout, QLabel, QComboBox, QPushButton,
@@ -6,12 +7,27 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox,
                               QInputDialog, QMessageBox, QDoubleSpinBox)
 
 from Modules.exportSettings import DEFAULTS, SettingsStore, normalize
+from Modules.photoshopCom import (
+    PhotoshopComDefault,
+    format_item_label,
+    running_photoshop_instances,
+    test_connection,
+)
+
+
+def _reset_action_script_cache():
+    for name in ("psActionScript", "Modules.psActionScript"):
+        module = sys.modules.get(name)
+        reset = getattr(module, "reset_app", None)
+        if callable(reset):
+            reset()
 
 
 class ExportSettingsPanel(QWidget):
-    def __init__(self, window, store=None):
+    def __init__(self, window, store=None, com_manager=None):
         super().__init__(window)
         self.store = store or SettingsStore()
+        self.com_manager = com_manager or PhotoshopComDefault()
         self.loading = True
         self.controls = {
             "srgb": window.isSRGB, "compress": window.isCompressBtn,
@@ -77,6 +93,35 @@ class ExportSettingsPanel(QWidget):
         for button in (save, self.delete, reset):
             preset_row.addWidget(button)
         layout.addLayout(preset_row)
+
+        ps_com = QGroupBox("Photoshop 版本（COM）")
+        ps_com_form = QFormLayout(ps_com)
+        self.ps_default_label = QLabel("读取中…")
+        self.ps_default_label.setWordWrap(True)
+        self.ps_running_label = QLabel("检测中…")
+        self.ps_running_label.setWordWrap(True)
+        self.ps_versions = QComboBox()
+        self.ps_versions.currentIndexChanged.connect(self._update_ps_com_buttons)
+        self.ps_refresh_btn = QPushButton("刷新")
+        self.ps_refresh_btn.clicked.connect(self.refresh_photoshop_com)
+        self.ps_switch_btn = QPushButton("设为默认")
+        self.ps_switch_btn.clicked.connect(self.switch_photoshop_default)
+        self.ps_restore_btn = QPushButton("恢复原设置")
+        self.ps_restore_btn.clicked.connect(self.restore_photoshop_default)
+        self.ps_test_btn = QPushButton("测试连接")
+        self.ps_test_btn.setToolTip("只读检测当前 Photoshop COM 连通性与权限状态，不会关闭或重启 Photoshop。")
+        self.ps_test_btn.clicked.connect(lambda: self.test_photoshop_connection(show_dialog=True))
+        ps_btn_row = QHBoxLayout()
+        for button in (self.ps_refresh_btn, self.ps_switch_btn, self.ps_restore_btn, self.ps_test_btn):
+            ps_btn_row.addWidget(button)
+        self.ps_com_tip = QLabel("免管理员权限切换当前用户默认 COM；导出时优先连接唯一运行中的 Photoshop。")
+        self.ps_com_tip.setWordWrap(True)
+        ps_com_form.addRow("当前默认", self.ps_default_label)
+        ps_com_form.addRow("运行状态", self.ps_running_label)
+        ps_com_form.addRow("可用版本", self.ps_versions)
+        ps_com_form.addRow(ps_btn_row)
+        ps_com_form.addRow(self.ps_com_tip)
+        layout.addWidget(ps_com)
 
         saving = QGroupBox("保存位置")
         saving_form = QFormLayout(saving)
@@ -165,6 +210,130 @@ class ExportSettingsPanel(QWidget):
         self.loading = False
         self.status.setText("设置已恢复，调整后自动保存。" if not self.store.load_error
                             else "设置文件无法读取，已使用默认值：" + self.store.load_error)
+        self.refresh_photoshop_com()
+
+    def _update_ps_com_buttons(self, *args):
+        selected_id = self.ps_versions.currentData()
+        self.ps_switch_btn.setEnabled(bool(selected_id))
+
+    def refresh_photoshop_com(self, *, status_message=None):
+        try:
+            com_status = self.com_manager.status()
+            registered = [item for item in com_status["versions"] if item.get("id")]
+            running = running_photoshop_instances(registered)
+        except Exception as error:
+            self.ps_default_label.setText("读取失败")
+            self.ps_running_label.setText("无法检测")
+            self.ps_versions.blockSignals(True)
+            self.ps_versions.clear()
+            self.ps_versions.blockSignals(False)
+            self.ps_switch_btn.setEnabled(False)
+            self.ps_restore_btn.setEnabled(False)
+            self.ps_com_tip.setText("读取 Photoshop COM 信息失败：{}".format(error))
+            return None
+
+        default_item = com_status.get("default")
+        if default_item:
+            default_text = format_item_label(default_item)
+            if default_item.get("id"):
+                default_text += " · " + default_item["id"]
+            self.ps_default_label.setText(default_text)
+            self.ps_default_label.setToolTip(default_item.get("path", ""))
+        else:
+            self.ps_default_label.setText("未检测到默认 COM 版本")
+            self.ps_default_label.setToolTip("")
+
+        running_paths = {item["path"].casefold() for item in running if item.get("path")}
+        default_path = (default_item or {}).get("path", "").casefold()
+
+        if not running:
+            self.ps_running_label.setText("未运行（导出时按默认 COM 启动）")
+            self.ps_running_label.setToolTip("")
+        elif len(running) == 1:
+            inst = running[0]
+            label = format_item_label(inst)
+            if inst["integrity_mismatch"]:
+                self.ps_running_label.setText("⚠️ " + inst["integrity_message"])
+            elif not inst.get("id") and (not default_path or inst.get("path", "").casefold() != default_path):
+                self.ps_running_label.setText("⚠️ 运行中：{}（未注册 COM）".format(label))
+            elif default_path and inst.get("path", "").casefold() != default_path:
+                self.ps_running_label.setText("运行中：{}（与默认不同，导出优先连接此实例）".format(label))
+            else:
+                self.ps_running_label.setText("运行中：{}（已就绪）".format(label))
+            self.ps_running_label.setToolTip(inst.get("path", ""))
+        else:
+            names = "、".join(format_item_label(inst) for inst in running)
+            self.ps_running_label.setText("⚠️ 同时运行多个实例：{}".format(names))
+            self.ps_running_label.setToolTip("\n".join(inst.get("path", "") for inst in running if inst.get("path")))
+
+        previous_choice = self.ps_versions.currentData()
+        self.ps_versions.blockSignals(True)
+        self.ps_versions.clear()
+        for item in com_status["versions"]:
+            tags = []
+            if default_path and item.get("path", "").casefold() == default_path:
+                tags.append("默认")
+            if item.get("path", "").casefold() in running_paths:
+                tags.append("运行中")
+            if not item.get("id"):
+                tags.append("未注册 COM")
+            suffix = " [{}]".format(" / ".join(tags)) if tags else ""
+            prog = " ({})".format(item["id"]) if item.get("id") else ""
+            self.ps_versions.addItem(format_item_label(item) + prog + suffix, item.get("id"))
+            idx = self.ps_versions.count() - 1
+            self.ps_versions.setItemData(idx, item.get("path", ""), 3)  # Qt.ToolTipRole = 3
+        target_id = previous_choice or (default_item.get("id") if default_item else None)
+        if target_id:
+            found = self.ps_versions.findData(target_id)
+            if found >= 0:
+                self.ps_versions.setCurrentIndex(found)
+        self.ps_versions.blockSignals(False)
+
+        self.ps_restore_btn.setEnabled(bool(com_status.get("can_restore")))
+        self._update_ps_com_buttons()
+        if status_message:
+            self.ps_com_tip.setText(status_message)
+        elif com_status.get("pending_recovery"):
+            self.ps_com_tip.setText("⚠️ 上次 COM 切换未完成，请先点击“恢复原设置”。")
+        else:
+            self.ps_com_tip.setText("免管理员权限切换当前用户默认 COM；导出时优先连接唯一运行中的 Photoshop。")
+        return com_status
+
+    def switch_photoshop_default(self):
+        choice = self.ps_versions.currentData()
+        if not choice:
+            QMessageBox.warning(self, "切换默认 Photoshop", "所选版本未注册 COM，无法设为默认。")
+            return
+        try:
+            result = self.com_manager.switch(choice)
+        except Exception as error:
+            self.refresh_photoshop_com(status_message="切换失败：{}".format(error))
+            QMessageBox.warning(self, "切换默认 Photoshop 失败", str(error))
+            return
+        _reset_action_script_cache()
+        self.refresh_photoshop_com(status_message=result.get("message", "已切换默认 Photoshop 版本。"))
+
+    def restore_photoshop_default(self):
+        try:
+            result = self.com_manager.restore()
+        except Exception as error:
+            self.refresh_photoshop_com(status_message="恢复失败：{}".format(error))
+            QMessageBox.warning(self, "恢复原 Photoshop 设置失败", str(error))
+            return
+        _reset_action_script_cache()
+        self.refresh_photoshop_com(status_message=result.get("message", "已恢复原 Photoshop COM 设置。"))
+
+    def test_photoshop_connection(self, *, show_dialog=False):
+        self.refresh_photoshop_com()
+        report = test_connection(manager=self.com_manager, prefer_running=True)
+        message = report.get("message", "")
+        self.ps_com_tip.setText(("✅ " if report.get("ok") else "⚠️ ") + message)
+        if show_dialog:
+            if report.get("ok"):
+                QMessageBox.information(self, "Photoshop 连接检查", message)
+            else:
+                QMessageBox.warning(self, "Photoshop 连接检查", message)
+        return report
 
     def values(self):
         result = {"destination": self.destination.currentData(), "jpeg_quality": 12,

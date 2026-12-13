@@ -1,14 +1,47 @@
 import photoshop.api as ps
-try:
-    app = ps.Application()
-except Exception as e:
-    print("can't connect to photoshop",e)
-    exit()
-else:
-    app = ps.Application()
-    app.displayDialogs = app.displayDialogs.DisplayNoDialogs
-    print("connect to photoshop")
-    pass
+
+_app = None
+
+
+def _open_photoshop_app():
+    try:
+        from Modules.photoshopCom import open_application
+    except ImportError:
+        from photoshopCom import open_application
+    return open_application()
+
+
+def set_app(application):
+    global _app
+    _app = application
+    if _app is not None:
+        try:
+            _app.displayDialogs = _app.displayDialogs.DisplayNoDialogs
+        except Exception:
+            pass
+
+
+def reset_app():
+    global _app
+    _app = None
+
+
+def get_app():
+    global _app
+    if _app is None:
+        _app = _open_photoshop_app()
+    return _app
+
+
+class _AppProxy:
+    def __getattr__(self, name):
+        return getattr(get_app(), name)
+
+    def __setattr__(self, name, value):
+        setattr(get_app(), name, value)
+
+
+app = _AppProxy()
 
 def rasterizeLayer():
     desc1 = ps.ActionDescriptor();
@@ -230,12 +263,9 @@ def newBackground():
 
 
 def loadAtnFile(atnFilePath):
-    app = ps.Application()
-    try:      
-        app.load(atnFilePath)
-        return
-    except:
-        return
+    target = _open_photoshop_app()
+    set_app(target)
+    target.load(atnFilePath)
 
 
 def toSmartObject():

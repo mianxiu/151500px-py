@@ -1,0 +1,103 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod bounds;
+mod exporter;
+mod files;
+mod photoshop_com;
+mod resize;
+mod settings;
+mod ui;
+
+use eframe::egui;
+use photoshop_com::{test_connection, PhotoshopComDefault, SingleInstanceGuard};
+
+const APP_ICON_ICO: &[u8] = include_bytes!("../Assets/icon.ico");
+
+#[cfg(windows)]
+fn attach_parent_console_if_needed() {
+    extern "system" {
+        fn AttachConsole(dwProcessId: u32) -> i32;
+    }
+    unsafe {
+        let _ = AttachConsole(u32::MAX); // ATTACH_PARENT_PROCESS
+    }
+}
+
+fn load_window_icon() -> Option<egui::IconData> {
+    let img = image::load_from_memory(APP_ICON_ICO).ok()?;
+    let rgba = img.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Some(egui::IconData {
+        rgba: rgba.into_raw(),
+        width,
+        height,
+    })
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+
+    if args.iter().any(|a| a == "--com-status") {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+        let manager = PhotoshopComDefault::default();
+        match manager.status() {
+            Ok(st) => {
+                let report = test_connection(&manager, true);
+                let out = serde_json::json!({
+                    "status": st,
+                    "diagnostic": {
+                        "ok": report.ok,
+                        "connected": report.connected,
+                        "message": report.message,
+                    }
+                });
+                println!("{}", serde_json::to_string_pretty(&out).unwrap());
+                std::process::exit(0);
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if args.iter().any(|a| a == "--smoke-test") {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+        match exporter::run_live_smoke_test() {
+            Ok(msg) => {
+                println!("{msg}");
+                std::process::exit(0);
+            }
+            Err(err) => {
+                eprintln!("SMOKE TEST FAILED: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    let _instance_guard = SingleInstanceGuard::acquire("Local\\151500px-export-single-instance");
+    if _instance_guard.already_running {
+        return;
+    }
+
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_inner_size([390.0, 520.0])
+        .with_min_inner_size([355.0, 440.0])
+        .with_drag_and_drop(true);
+    if let Some(icon) = load_window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
+
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+
+    let _ = eframe::run_native(
+        &ui::window_title(),
+        options,
+        Box::new(|cc| Ok(Box::new(ui::ExportApp::new(cc)))),
+    );
+}

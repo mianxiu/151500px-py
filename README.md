@@ -1,63 +1,38 @@
-install python extend in vscode
-pyvenv
+# 151500PX-Export
 
-```
-python -m venv .
-```
+面向 Windows Photoshop 的批量导出工具，现已迁移为**纯 Rust 单文件 EXE**（`egui` + `windows-rs` + 统一内嵌 ExtendScript），无 Python 运行时与 Qt DLL 依赖，拷贝单个 `1500px-export.exe`（约 4.5 MB）即可运行。
 
-restart vscode use Admin
+> 旧版 Python + PySide6 源码与辅助程序已归档至 `legacy/` 目录。
 
-when terminal like this `Administrator in H:\151500px-py via 🐍 v3.9.13 (151500px-py) `
+## 构建与测试
 
-```
-pip install photoshop_python_api
-```
-
-vscode need run as admin for this to write file?
-
-[parse action descriptor code](https://javieraroche.github.io/parse-action-descriptor-code/)
+前置环境：Windows 10/11 x64、MSVC Build Tools、Rust（`stable-x86_64-pc-windows-msvc`）。
 
 ```powershell
-Scripts\python.exe -m pip install PyInstaller==6.0.0 cffi==1.15.1
-Scripts\python.exe -m PyInstaller --noconfirm --distpath output --workpath output\build 1500px-export.spec
-Copy-Item launcher.exe,elevator.exe,testWithUac.exe output\1500px-export\
-Compress-Archive -LiteralPath output\1500px-export -DestinationPath output\1500px-export.zip -Force
+# 运行单元测试（不连接 Photoshop）
+cargo test
+
+# 编译发布版单文件 EXE（输出至 target\release\1500px-export.exe）
+cargo build --release
+
+# 命令行只读检查 Photoshop COM 默认版本与连通性
+target\release\1500px-export.exe --com-status
+
+# 在真实 Photoshop 中执行临时文档边界与 JPG/TIFF 导出冒烟验证（不修改现有文档）
+target\release\1500px-export.exe --smoke-test
 ```
 
-当前发布仅使用 PyInstaller 目录版，不使用 UPX。发布包需包含完整运行目录及辅助程序，解压后运行 `1500px-export.exe`；旧版本曾使用 Nuitka。
+## 主要改进
 
-## 导出设置与预设
+- **单栏紧凑界面（复刻 2023 版布局）**：默认 `390×520` 轻量化小窗，内置高清彩色矢量图标与清晰 1px 经典控件边框；后台线程执行批量导出并原地显示进度条，界面不卡顿；点击「说明」弹出独立原生大窗完整查看图层结构说明图。
+- **Photoshop 版本（COM）自动读取与默认切换**（位于右上角齿轮「选项」及底栏「切换PS」）：
+  - 自动扫描 `HKCR\Photoshop.Application.<数字>` 与 `LocalServer32`，列出全部已注册 COM 及已安装未注册的 Photoshop 版本（支持 2023–2026、Beta 及更早版本）。
+  - **免管理员权限切换默认 COM**：仅写入 `HKEY_CURRENT_USER\Software\Classes\Photoshop.Application`（`CLSID` / `CurVer`）；首次切换前原子备份至 `%APPDATA%\151500px-export\photoshop-com-default.json`，写后核验失败自动回滚，支持一键「恢复原设置」。
+  - **单入口 COM `DoJavaScript`**：原生通过 Win32 `IDispatch` 调用 Photoshop；若本机已有唯一运行中的 Photoshop，优先连接该实例（避免误启动另一版本），未运行时按当前默认 COM 连接。
+  - **只读权限（UIPI）检测与导出前写权限预检**：「测试连接」不关闭或重启 Photoshop；检测双方管理员权限不一致时直接提示并提供一键提权重启入口；导出前自动探测目标目录写权限与只读旧文件，仅勾选 TIFF 时才创建 `TIFF` 子目录。
+- **导出规则与边界检查**：
+  - 保留 `MAIN` / `SIZE` / `MIAN-DONTMERGE` 压缩流程、sRGB 转换、右键单文件高反差锐化与宽容模式。
+  - 在临时副本中测量 `MAIN` 实际可见内容（排除隐藏子层、`SIZE`、背景与其他顶层内容），区分“主体靠边”（方形裁剪）与“内容铺满”（四边允许 1 px 误差且无内部透明像素，按原画布比例输出）。
+  - 所有模式禁止放大，源尺寸不足或边界检查失败时跳过并给出原因提示；常用选项自动保存至 `%APPDATA%\151500px-export\settings.json`。
 
-主窗口左侧选择文件，右侧按保存位置、图像格式、图像大小和处理选项调整导出设置。
-
-- 保存位置可使用源文件旁原有的 `--EXPORT` 目录，或指定输出文件夹；指定位置保留本批次的目录层级，TIFF 仍放在 `TIFF` 子目录。
-- 图像格式支持同时导出 JPG / TIFF，至少选一种。JPEG 质量固定为 12（最高）；TIFF 保留图层。
-- 默认沿用旧版主体裁剪：1500×1500、内边距 10、转 sRGB，同时导出 JPG 和 TIFF；“压缩（不包括 SIZE）”默认勾选。图像大小也可切换为百分比缩放（初始比例 100%）和指定尺寸。指定尺寸可选择 Fit（适合）或 Fill（填充并居中裁剪），Fit 可按长边、短边或宽高调整，Fill 使用宽高。
-- 尺寸单位可选像素、英寸或厘米；指定尺寸可设置分辨率（像素/英寸或像素/厘米）。百分比缩放保持原图分辨率。
-- 所有模式只允许缩小或原尺寸导出。需要放大的文件直接跳过，不生成 JPG/TIFF；文件列表标记跳过原因，批次结束提示并提供文件和尺寸详情。该规则覆盖百分比、Fit、Fill 和兼容裁剪模式，旧预设也无法启用放大。兼容模式以裁剪区域（主体边界加内边距）或铺满内容的原画布作为尺寸判断依据。
-- 兼容模式区分主体靠边和内容铺满：主体靠边仍走主体方形裁剪；MAIN 可见内容覆盖四边且画布内部没有完全透明像素时，按原画布比例输出，短边为目标尺寸。允许画布四周最多 1 像素的边缘误差；内部透明空洞和分散内容不会仅因包围框覆盖四边就判定铺满。最终宽高按 Photoshop 的整数像素取整。
-- 边界在临时副本中测量 MAIN 的实际合成内容，排除隐藏子层、SIZE 和 Photoshop 背景层，不使用其他顶层内容。MAIN 根层按导出时的显示规则参与判断，子层保留各自可见性；副本用完即关闭。空内容或检查失败会跳过并显示具体原因，不静默导出。
-- “缩小原图尺寸”仅用于兼容模式的主体内容，缩小 MAIN 后重新测量实际边界，方形主体也使用设置的目标尺寸；铺满内容不预先缩小主体，直接按原画布比例调整。独立的 SIZE 层不随 MAIN 预缩小，MAIN 内的子层仍随组变换。
-- 百分比控件限制在 0.01–100%；不提供重采样设置，新增缩放模式内部固定使用两次立方较锐利。
-- 原有主体裁剪作为兼容模式保留：目标尺寸范围为 1500–10000 px，内边距为 0–200 px。旧设置及旧预设升级后继续使用兼容模式；可切换为百分比或指定尺寸，再保存预设。新模式按 MAIN 处理后的画布缩放，不套用主体方形裁剪。
-- 默认锐化等级适用于本批次；文件列表右键可以单独覆盖（包括设为 0）。单文件调整不保存到预设。
-- 本次升级会将以前版本的当前压缩设置恢复为勾选；随后手动调整仍正常保存，命名预设保留各自的压缩设置。
-- “保存预设…”可新建命名预设，输入已有名称则确认后更新。选择预设可恢复其设置，“删除”移除命名预设，“恢复默认”恢复初始设置。
-
-有效调整自动保存到 `%APPDATA%\151500px-export\settings.json`，下次启动恢复最后设置；递归选择、宽容模式和自动关闭文档选项也会保存。修改预设后，自动保存只更新当前设置；更新命名预设需要再次点击“保存预设…”。此文件与仓库内的打包配置 `export-setting.json` 无关。
-
-MAIN / SIZE 的压缩与保存流程保留，兼容裁剪增加可见内容边界检查，修正主体预缩小和最终尺寸选择。百分比与指定尺寸仍按 MAIN 处理后的画布调整，明确选择的 Fill 仍执行居中裁剪。`Modules/psActionScript.py` 未修改。本批次同名输出会在导出前提示，已存在输出文件仍沿用原来的 Photoshop 保存行为。
-
-设置与界面集成测试（不连接 Photoshop）：
-
-```powershell
-Scripts\python.exe -m unittest discover -s tests -v
-```
-
-使用 Photoshop 临时文档验证边界及实际 JPG/TIFF 输出（不修改现有文档；版本参数可按安装年份调整）：
-
-```powershell
-Scripts\python.exe tests\photoshop_boundary_smoke.py --version 2023 --exports
-```
-
-边界修复与验收记录见 [TODO.md](TODO.md)。
+历史边界修复与验收记录见 [TODO.md](TODO.md)。
