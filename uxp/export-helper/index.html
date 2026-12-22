@@ -6,143 +6,536 @@
   <style>
     :root {
       --bg: var(--uxp-host-background-color, #323232);
-      --fg: var(--uxp-host-text-color, #e8e8e8);
-      --muted: rgba(160, 160, 160, 0.9);
-      --border: var(--uxp-host-border-color, rgba(128, 128, 128, 0.35));
-      --card: rgba(128, 128, 128, 0.12);
-      --hover: var(--uxp-host-widget-hover-background-color, rgba(128, 128, 128, 0.24));
+      --fg: var(--uxp-host-text-color, #e6e6e6);
+      --muted: rgba(230, 230, 230, 0.62);
+      --surface: rgba(255, 255, 255, 0.05);
+      --surface-btn: rgba(255, 255, 255, 0.06);
+      --surface-hover: rgba(255, 255, 255, 0.11);
+      --surface-active: rgba(255, 255, 255, 0.16);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-hover: #378ef0;
+      --divider: rgba(255, 255, 255, 0.09);
+
+      --primary-bg: #1473e6;
+      --primary-hover: #2680eb;
+      --primary-active: #0d66d0;
+      --primary-border: #1473e6;
+
+      --ok-bg: rgba(46, 160, 67, 0.22);
+      --ok-fg: #57d165;
+      --warn-bg: rgba(217, 152, 24, 0.22);
+      --warn-fg: #f0b949;
+      --err-bg: rgba(235, 77, 75, 0.22);
+      --err-fg: #ff7b72;
+      --info-bg: rgba(55, 142, 240, 0.22);
+      --info-fg: #79b8ff;
+      --neutral-bg: rgba(255, 255, 255, 0.09);
+      --neutral-fg: rgba(230, 230, 230, 0.72);
+
+      --icon-blue-bg: rgba(55, 142, 240, 0.18);
+      --icon-teal-bg: rgba(32, 178, 148, 0.18);
+      --icon-amber-bg: rgba(230, 159, 34, 0.18);
+      --active-amber-bg: rgba(230, 159, 34, 0.14);
+      --active-amber-border: rgba(240, 185, 73, 0.55);
     }
-    * { box-sizing: border-box; }
-    body {
+
+    .doc-icon path { stroke: #a6a6a6; }
+    .icon-btn path { stroke: #b8b8b8; }
+    .icon-btn:hover path { stroke: #f0f0f0; }
+    .primary-ic path { stroke: #ffffff; }
+    .blue-ic path { stroke: #6eb0ff; }
+    .teal-ic path, .teal-ic rect { stroke: #4fd1b5; }
+    .amber-ic path { stroke: #f0b949; }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: var(--uxp-host-background-color, #e8e8e8);
+        --fg: var(--uxp-host-text-color, #222222);
+        --muted: #666666;
+        --surface: #f7f7f7;
+        --surface-btn: #ffffff;
+        --surface-hover: #f2f7fd;
+        --surface-active: #e4effb;
+        --border: rgba(0, 0, 0, 0.13);
+        --border-hover: #1473e6;
+        --divider: rgba(0, 0, 0, 0.08);
+
+        --primary-bg: #1473e6;
+        --primary-hover: #0d66d0;
+        --primary-active: #095aba;
+        --primary-border: #0d66d0;
+
+        --ok-bg: #e2f5e9;
+        --ok-fg: #137333;
+        --warn-bg: #fef3d6;
+        --warn-fg: #9a5b00;
+        --err-bg: #fde7e7;
+        --err-fg: #c5221f;
+        --info-bg: #e5f1ff;
+        --info-fg: #0b5ed7;
+        --neutral-bg: rgba(0, 0, 0, 0.07);
+        --neutral-fg: #5c5c5c;
+
+        --icon-blue-bg: #e7f1fd;
+        --icon-teal-bg: #e3f5f1;
+        --icon-amber-bg: #fef3dc;
+        --active-amber-bg: #fff9eb;
+        --active-amber-border: #d98a16;
+      }
+
+      .doc-icon path { stroke: #666666; }
+      .icon-btn path { stroke: #555555; }
+      .icon-btn:hover path { stroke: #1e1e1e; }
+      .blue-ic path { stroke: #1473e6; }
+      .teal-ic path, .teal-ic rect { stroke: #0e826b; }
+      .amber-ic path { stroke: #b86e00; }
+    }
+
+    @media (prefers-color-scheme: lightest) {
+      :root {
+        --bg: var(--uxp-host-background-color, #f0f0f0);
+        --fg: var(--uxp-host-text-color, #1e1e1e);
+        --muted: #666666;
+        --surface: #ffffff;
+        --surface-btn: #ffffff;
+        --surface-hover: #f2f7fd;
+        --surface-active: #e4effb;
+        --border: rgba(0, 0, 0, 0.12);
+        --border-hover: #1473e6;
+        --divider: rgba(0, 0, 0, 0.08);
+
+        --primary-bg: #1473e6;
+        --primary-hover: #0d66d0;
+        --primary-active: #095aba;
+        --primary-border: #0d66d0;
+
+        --ok-bg: #e2f5e9;
+        --ok-fg: #137333;
+        --warn-bg: #fef3d6;
+        --warn-fg: #9a5b00;
+        --err-bg: #fde7e7;
+        --err-fg: #c5221f;
+        --info-bg: #e5f1ff;
+        --info-fg: #0b5ed7;
+        --neutral-bg: rgba(0, 0, 0, 0.06);
+        --neutral-fg: #5c5c5c;
+
+        --icon-blue-bg: #e7f1fd;
+        --icon-teal-bg: #e3f5f1;
+        --icon-amber-bg: #fef3dc;
+        --active-amber-bg: #fff9eb;
+        --active-amber-border: #d98a16;
+      }
+
+      .doc-icon path { stroke: #666666; }
+      .icon-btn path { stroke: #555555; }
+      .icon-btn:hover path { stroke: #1e1e1e; }
+      .blue-ic path { stroke: #1473e6; }
+      .teal-ic path, .teal-ic rect { stroke: #0e826b; }
+      .amber-ic path { stroke: #b86e00; }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
       margin: 0;
-      padding: 8px;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       background: var(--bg);
       color: var(--fg);
       font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
       font-size: 12px;
       user-select: none;
     }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 5px;
-      padding: 7px 8px;
-      margin-bottom: 8px;
+
+    body {
+      padding: 8px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
     }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 9px;
+      margin-bottom: 9px;
+      flex-shrink: 0;
+    }
+
+    .doc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .doc-title-wrap {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      min-width: 0;
+      margin-right: 6px;
+    }
+
+    .doc-icon {
+      width: 14px;
+      height: 14px;
+      margin-right: 6px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+    }
+
     .doc-name {
+      font-size: 12px;
       font-weight: 600;
-      margin-bottom: 6px;
+      line-height: 1.3;
+      color: var(--fg);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .row {
+
+    .doc-name.empty {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .icon-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      color: var(--muted);
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border);
+      color: var(--fg);
+    }
+
+    .icon-btn:active {
+      background: var(--surface-active);
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--divider);
+      margin-bottom: 6px;
+    }
+
+    .status-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin: 3px 0;
+      height: 22px;
     }
-    .label { opacity: 0.8; }
+
+    .status-label {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
     .badge {
-      padding: 1px 6px;
+      padding: 2px 7px;
       border-radius: 3px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
     }
-    .ok { background: rgba(46, 160, 67, 0.25); color: #56d364; }
-    .warn { background: rgba(210, 153, 34, 0.25); color: #e3b341; }
-    .err { background: rgba(248, 81, 73, 0.25); color: #ff7b72; }
-    .info { background: rgba(56, 139, 253, 0.25); color: #79c0ff; }
-    .neutral { background: rgba(128, 128, 128, 0.22); color: var(--fg); opacity: 0.8; }
+
+    .badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge.err { background: var(--err-bg); color: var(--err-fg); }
+    .badge.info { background: var(--info-bg); color: var(--info-fg); }
+    .badge.neutral { background: var(--neutral-bg); color: var(--neutral-fg); font-weight: 500; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 2px 6px 2px;
+      flex-shrink: 0;
+    }
+
     .section-title {
       font-size: 11px;
-      opacity: 0.72;
-      margin: 4px 0 5px 1px;
-    }
-    .btn {
-      display: block;
-      width: 100%;
-      margin-bottom: 6px;
-      padding: 6px 8px;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--fg);
-      text-align: left;
-      cursor: pointer;
-      font-size: 12px;
-    }
-    .btn:hover { background: var(--hover); border-color: #2b88d8; }
-    .btn-primary {
-      background: #0d6efd;
-      border-color: #0b5ed7;
-      color: #ffffff;
       font-weight: 600;
+      color: var(--muted);
     }
-    .btn-primary:hover { background: #1c7dff; }
-    .btn-sub {
-      display: block;
-      font-size: 10.5px;
-      opacity: 0.78;
-      margin-top: 1px;
+
+    .section-hint {
+      font-size: 10px;
+      color: var(--muted);
+      opacity: 0.85;
     }
-    .footer {
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      margin-bottom: 8px;
+    }
+
+    /* Use styled <div> instead of native <button> so UXP never collapses multi-line text */
+    .action-btn {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      margin-top: 4px;
-      gap: 6px;
+      width: 100%;
+      padding: 7px 9px;
+      margin-bottom: 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-btn);
+      color: var(--fg);
+      cursor: pointer;
     }
-    .status {
-      font-size: 11px;
-      opacity: 0.85;
+
+    .action-btn:last-child {
+      margin-bottom: 0;
+    }
+
+    .action-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-hover);
+    }
+
+    .action-btn:active {
+      background: var(--surface-active);
+    }
+
+    .action-btn.primary {
+      background: var(--primary-bg);
+      border-color: var(--primary-border);
+      color: #ffffff;
+    }
+
+    .action-btn.primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+    }
+
+    .action-btn.primary:active {
+      background: var(--primary-active);
+      border-color: var(--primary-active);
+    }
+
+    .action-btn.is-active {
+      background: var(--active-amber-bg);
+      border-color: var(--active-amber-border);
+    }
+
+    .action-btn.no-doc {
+      opacity: 0.72;
+    }
+
+    .action-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+      margin-right: 9px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .action-icon.primary-ic {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .action-icon.blue-ic {
+      background: var(--icon-blue-bg);
+    }
+
+    .action-icon.teal-ic {
+      background: var(--icon-teal-bg);
+    }
+
+    .action-icon.amber-ic {
+      background: var(--icon-amber-bg);
+    }
+
+    .action-text {
       flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .action-title {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .mini-btn {
-      padding: 3px 7px;
-      border-radius: 3px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--fg);
-      cursor: pointer;
-      font-size: 11px;
+
+    .action-desc {
+      font-size: 10.5px;
+      line-height: 1.25;
+      margin-top: 2px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .mini-btn:hover { background: var(--hover); }
+
+    .action-btn.primary .action-desc {
+      color: rgba(255, 255, 255, 0.86);
+    }
+
+    .footer {
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 3px;
+      margin-right: 6px;
+      flex-shrink: 0;
+      background: var(--muted);
+    }
+
+    .status-dot.ok { background: var(--ok-fg); }
+    .status-dot.warn { background: var(--warn-fg); }
+    .status-dot.err { background: var(--err-fg); }
+
+    .status-text {
+      font-size: 11px;
+      color: var(--muted);
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    svg {
+      display: block;
+    }
   </style>
 </head>
 <body>
   <div class="card">
-    <div id="docName" class="doc-name">未打开文档</div>
-    <div class="row"><span class="label">MAIN 主体</span><span id="badgeMain" class="badge neutral">—</span></div>
-    <div class="row"><span class="label">SIZE 尺寸图</span><span id="badgeSize" class="badge neutral">—</span></div>
-    <div class="row"><span class="label">不压缩标记</span><span id="badgeTag" class="badge neutral">—</span></div>
+    <div class="doc-header">
+      <div class="doc-title-wrap">
+        <div class="doc-icon">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M4 2.25h5.25L12.75 5.75V13.25a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V2.75a.5.5 0 0 1 .5-.5Z" stroke="#666666" stroke-width="1.25" stroke-linejoin="round"/>
+            <path d="M9.25 2.25V5.75h3.5" stroke="#666666" stroke-width="1.25" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div id="docName" class="doc-name empty">未打开文档</div>
+      </div>
+      <div id="btnRefresh" class="icon-btn" role="button" tabindex="0" title="刷新文档体检">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+          <path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.45" stroke="#555555" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M13.3 2.7v2.6h-2.6" stroke="#555555" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <div class="divider"></div>
+    <div class="status-row">
+      <span class="status-label">MAIN 主体</span>
+      <span id="badgeMain" class="badge neutral">无文档</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">SIZE 尺寸图</span>
+      <span id="badgeSize" class="badge neutral">—</span>
+    </div>
+    <div class="status-row">
+      <span class="status-label">不压缩标记</span>
+      <span id="badgeTag" class="badge neutral">—</span>
+    </div>
   </div>
 
-  <div class="section-title">一键图层整理（支持一次 Ctrl+Z 撤销）</div>
-  <button id="btnInitMain" class="btn btn-primary">
-    一键初始化 MAIN 组
-    <span class="btn-sub">自动忽略背景层与 SIZE，将全部内容收进 MAIN 组</span>
-  </button>
-  <button id="btnSetMain" class="btn">
-    选中设为 MAIN
-    <span class="btn-sub">单组/智能对象直接改名，多选或普通层自动编组</span>
-  </button>
-  <button id="btnSetSize" class="btn">
-    选中设为 / 新建 SIZE 组
-    <span class="btn-sub">有选中层时编组命名 SIZE，否则新建空 SIZE 组</span>
-  </button>
-  <button id="btnToggleDontMerge" class="btn">
-    切换不压缩标记（MIAN-DONTMERGE）
-    <span class="btn-sub">有标记则移除，无标记则在顶层添加</span>
-  </button>
+  <div class="section-head">
+    <span class="section-title">一键图层整理</span>
+    <span class="section-hint">支持一次 Ctrl+Z 撤销</span>
+  </div>
+
+  <div class="actions">
+    <div id="btnInitMain" class="action-btn primary" role="button" tabindex="0">
+      <div class="action-icon primary-ic">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M2.25 4.25a1 1 0 0 1 1-1h3.1l1.2 1.35h5.2a1 1 0 0 1 1 1v6.15a1 1 0 0 1-1 1h-9.5a1 1 0 0 1-1-1v-7.5Z" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M8 6.8v3.6M6.2 8.6h3.6" stroke="#ffffff" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="action-text">
+        <div class="action-title">一键初始化 MAIN 组</div>
+        <div class="action-desc">归组全部内容（跳过背景与 SIZE）</div>
+      </div>
+    </div>
+
+    <div id="btnSetMain" class="action-btn" role="button" tabindex="0">
+      <div class="action-icon blue-ic">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M8 2.6L13.4 5.5L8 8.4L2.6 5.5L8 2.6Z" stroke="#1473e6" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M2.6 8.3L8 11.2L13.4 8.3" stroke="#1473e6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2.6 10.9L8 13.8L13.4 10.9" stroke="#1473e6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="action-text">
+        <div class="action-title">选中设为 MAIN</div>
+        <div class="action-desc">单组改名，多选或图层自动编组</div>
+      </div>
+    </div>
+
+    <div id="btnSetSize" class="action-btn" role="button" tabindex="0">
+      <div class="action-icon teal-ic">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M3 5.5V3.5a.5.5 0 0 1 .5-.5h2M10.5 3h2a.5.5 0 0 1 .5.5v2M13 10.5v2a.5.5 0 0 1-.5.5h-2M5.5 13h-2a.5.5 0 0 1-.5-.5v-2" stroke="#0e826b" stroke-width="1.35" stroke-linecap="round"/>
+          <rect x="5.75" y="5.75" width="4.5" height="4.5" rx="0.6" stroke="#0e826b" stroke-width="1.25"/>
+        </svg>
+      </div>
+      <div class="action-text">
+        <div class="action-title">设为 / 新建 SIZE 组</div>
+        <div class="action-desc">有选中则编组，否则新建空组</div>
+      </div>
+    </div>
+
+    <div id="btnToggleDontMerge" class="action-btn" role="button" tabindex="0">
+      <div class="action-icon amber-ic">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M8 2.3L12.75 4.2V7.8C12.75 10.8 10.7 12.9 8 13.8C5.3 12.9 3.25 10.8 3.25 7.8V4.2L8 2.3Z" stroke="#b86e00" stroke-width="1.3" stroke-linejoin="round"/>
+          <path d="M6 8.1l1.4 1.4L10.3 6.6" stroke="#b86e00" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="action-text">
+        <div class="action-title">切换不压缩标记</div>
+        <div id="descDontMerge" class="action-desc">添加 MIAN-DONTMERGE 保护层</div>
+      </div>
+    </div>
+  </div>
 
   <div class="footer">
-    <span id="statusText" class="status">就绪</span>
-    <button id="btnRefresh" class="mini-btn">刷新</button>
+    <span id="statusDot" class="status-dot"></span>
+    <span id="statusText" class="status-text">就绪</span>
   </div>
+
   <script src="main.js"></script>
 </body>
 </html>

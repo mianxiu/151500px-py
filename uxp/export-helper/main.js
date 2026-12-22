@@ -9,16 +9,34 @@ const $docName = document.getElementById("docName");
 const $badgeMain = document.getElementById("badgeMain");
 const $badgeSize = document.getElementById("badgeSize");
 const $badgeTag = document.getElementById("badgeTag");
+const $statusDot = document.getElementById("statusDot");
 const $statusText = document.getElementById("statusText");
+const $btnToggleDontMerge = document.getElementById("btnToggleDontMerge");
+const $descDontMerge = document.getElementById("descDontMerge");
+const $actionBtns = [
+  document.getElementById("btnInitMain"),
+  document.getElementById("btnSetMain"),
+  document.getElementById("btnSetSize"),
+  $btnToggleDontMerge,
+];
 
 function setBadge(el, text, cls) {
   el.textContent = text;
   el.className = "badge " + cls;
 }
 
-function setStatus(msg) {
+function setStatus(msg, level) {
   $statusText.textContent = msg;
   $statusText.title = msg;
+  $statusDot.className = "status-dot" + (level ? " " + level : "");
+}
+
+function setNoDocState(noDoc) {
+  for (const btn of $actionBtns) {
+    if (!btn) continue;
+    if (noDoc) btn.classList.add("no-doc");
+    else btn.classList.remove("no-doc");
+  }
 }
 
 function isGroup(layer) {
@@ -33,12 +51,19 @@ function inspectDocument() {
   const doc = app.activeDocument;
   if (!doc) {
     $docName.textContent = "未打开文档";
+    $docName.title = "";
+    $docName.classList.add("empty");
     setBadge($badgeMain, "无文档", "neutral");
     setBadge($badgeSize, "—", "neutral");
     setBadge($badgeTag, "—", "neutral");
+    $btnToggleDontMerge.classList.remove("is-active");
+    $descDontMerge.textContent = "添加 MIAN-DONTMERGE 保护层";
+    setNoDocState(true);
     return;
   }
 
+  setNoDocState(false);
+  $docName.classList.remove("empty");
   $docName.textContent = doc.title || "未命名文档";
   $docName.title = doc.title || "";
 
@@ -65,7 +90,7 @@ function inspectDocument() {
   } else if (mainSmart) {
     setBadge($badgeMain, "✓ 智能对象", "ok");
   } else if (mainOther) {
-    setBadge($badgeMain, "⚠ 普通图层（建议编组）", "warn");
+    setBadge($badgeMain, "⚠ 普通图层", "warn");
   } else {
     setBadge($badgeMain, "✕ 缺少 MAIN", "err");
   }
@@ -77,9 +102,13 @@ function inspectDocument() {
   }
 
   if (dontMergeLayer) {
-    setBadge($badgeTag, "✓ 已标记不压缩", "warn");
+    setBadge($badgeTag, "✓ 已标记", "warn");
+    $btnToggleDontMerge.classList.add("is-active");
+    $descDontMerge.textContent = "已启用 · 点击移除不压缩标记";
   } else {
     setBadge($badgeTag, "未标记", "neutral");
+    $btnToggleDontMerge.classList.remove("is-active");
+    $descDontMerge.textContent = "添加 MIAN-DONTMERGE 保护层";
   }
 }
 
@@ -144,7 +173,7 @@ async function createEmptyLayerAtTop(name) {
 async function runModalWithSingleUndo(historyName, fn) {
   const doc = app.activeDocument;
   if (!doc) {
-    setStatus("请先在 Photoshop 中打开文档");
+    setStatus("请先在 Photoshop 中打开文档", "warn");
     return;
   }
   try {
@@ -158,7 +187,7 @@ async function runModalWithSingleUndo(historyName, fn) {
         try {
           const msg = await fn(doc);
           commit = true;
-          setStatus(msg || historyName + " 完成");
+          setStatus(msg || historyName + " 完成", "ok");
         } finally {
           await executionContext.hostControl.resumeHistory(suspensionID, commit);
         }
@@ -166,7 +195,7 @@ async function runModalWithSingleUndo(historyName, fn) {
       { commandName: historyName }
     );
   } catch (err) {
-    setStatus("操作失败：" + (err && err.message ? err.message : String(err)));
+    setStatus("操作失败：" + (err && err.message ? err.message : String(err)), "err");
   } finally {
     inspectDocument();
   }
@@ -178,7 +207,7 @@ async function onInitMainGroup() {
     const existingMain = doc.layers.find((l) => l.name === MAIN && isGroup(l));
     if (existingMain) {
       await selectLayerIds([existingMain.id]);
-      return "文档已存在 MAIN 组，已定位选中";
+      return "已存在 MAIN 组，已定位选中";
     }
     const targets = [];
     for (const layer of doc.layers) {
@@ -245,13 +274,29 @@ async function onToggleDontMerge() {
   });
 }
 
-document.getElementById("btnInitMain").addEventListener("click", onInitMainGroup);
-document.getElementById("btnSetMain").addEventListener("click", onSetSelectedMain);
-document.getElementById("btnSetSize").addEventListener("click", onSetOrCreateSize);
-document.getElementById("btnToggleDontMerge").addEventListener("click", onToggleDontMerge);
-document.getElementById("btnRefresh").addEventListener("click", () => {
+function bindAction(id, handler) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const trigger = () => {
+    if (typeof el.blur === "function") el.blur();
+    handler();
+  };
+  el.addEventListener("click", trigger);
+  el.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      trigger();
+    }
+  });
+}
+
+bindAction("btnInitMain", onInitMainGroup);
+bindAction("btnSetMain", onSetSelectedMain);
+bindAction("btnSetSize", onSetOrCreateSize);
+bindAction("btnToggleDontMerge", onToggleDontMerge);
+bindAction("btnRefresh", () => {
   inspectDocument();
-  setStatus("已刷新文档体检");
+  setStatus("已刷新文档体检", "ok");
 });
 
 let inspectTimer = null;

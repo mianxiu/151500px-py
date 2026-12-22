@@ -1840,7 +1840,7 @@ fn configure_classic_windows_visuals(ctx: &Context) {
 }
 
 pub fn window_title() -> String {
-    let base = "151500PX-Export 0.5.1";
+    let base = "151500PX-Export 0.5.2";
     if is_current_process_elevated() {
         format!("{base} [UAC]")
     } else {
