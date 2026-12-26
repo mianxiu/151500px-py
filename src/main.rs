@@ -38,6 +38,29 @@ fn load_window_icon() -> Option<egui::IconData> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
 
+    if args.get(1).map(String::as_str) == Some("--ps-launch-worker") {
+        if args.len() != 3 || photoshop_com::launch_worker(&args[2]).is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
+
+    if args.get(1).map(String::as_str) == Some("--start-photoshop") {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+        let result = exporter::preflight_photoshop(&PhotoshopComDefault::default())
+            .and_then(|target| photoshop_com::ComApp::connect_or_launch(&target))
+            .and_then(|app| app.version());
+        match result {
+            Ok(version) => println!("Photoshop {version} 已就绪"),
+            Err(e) => {
+                eprintln!("启动失败：{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     if args.iter().any(|a| a == "--com-status") {
         #[cfg(windows)]
         attach_parent_console_if_needed();

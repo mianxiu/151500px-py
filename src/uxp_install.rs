@@ -17,7 +17,7 @@ use tempfile::NamedTempFile;
 pub const PLUGIN_ID: &str = "com.151500px.export.helper";
 pub const PLUGIN_DIR_NAME: &str = "com.151500px.export.helper_PS";
 pub const PLUGIN_NAME: &str = "1500PX 导出助手";
-pub const PLUGIN_VERSION: &str = "0.5.2";
+pub const PLUGIN_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const HOST_MIN_VERSION: &str = "23.3.0";
 
 const MANIFEST_JSON: &str = include_str!("../uxp/export-helper/manifest.json");

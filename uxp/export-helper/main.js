@@ -91,6 +91,8 @@ function inspectDocument() {
     setBadge($badgeMain, "✓ 智能对象", "ok");
   } else if (mainOther) {
     setBadge($badgeMain, "⚠ 普通图层", "warn");
+  } else if (sizeLayer) {
+    setBadge($badgeMain, "SIZE 可单独导出", "ok");
   } else {
     setBadge($badgeMain, "✕ 缺少 MAIN", "err");
   }

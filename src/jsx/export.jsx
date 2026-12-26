@@ -16,6 +16,7 @@
     function encodeResult(obj) {
         return "{"
             + '"ok":' + (obj.ok ? "true" : "false")
+            + ',"request_id":' + esc(cfg.request_id)
             + ',"main_type":' + esc(obj.main_type || "none")
             + ',"skipped_enlargement":' + (obj.skipped_enlargement ? "true" : "false")
             + ',"skipped_boundary":' + (obj.skipped_boundary ? "true" : "false")
@@ -35,7 +36,29 @@
     var MAIN_DONT_MERGE = "MIAN-DONTMERGE";
     var SIZE = "SIZE";
 
-    function measureMain(sourceDoc) {
+    function topLayer(doc, name) {
+        var art = null;
+        for (var i = 0; i < doc.layers.length; i++) {
+            var layer = doc.layers[i];
+            if (layer.name != name || layer.isBackgroundLayer) continue;
+            if (layer.typename == "LayerSet") return layer;
+            if (!art) art = layer;
+        }
+        return art;
+    }
+
+    function hideNestedSize(group) {
+        for (var i = 0; i < group.layers.length; i++) {
+            var child = group.layers[i];
+            if (!child.visible) continue;
+            if (child.name == SIZE) child.visible = false;
+            else if (child.typename == "LayerSet") hideNestedSize(child);
+        }
+    }
+
+    // Only a confirmed empty composite returns null. Photoshop errors must
+    // never switch a MAIN job to a SIZE-only export.
+    function measureContent(sourceDoc, name, checkCoverage) {
         var copy = null;
         var units = app.preferences.rulerUnits;
         var dialogs = app.displayDialogs;
@@ -44,49 +67,35 @@
             app.displayDialogs = DialogModes.NO;
             copy = sourceDoc.duplicate("__export_bounds_check__", false);
             app.activeDocument = copy;
-            var empty = copy.artLayers.add();
-            empty.name = "__export_bounds_empty__";
-            var found = false;
-            for (var i = copy.layers.length - 1; i >= 0; i--) {
+            var root = topLayer(copy, name);
+            if (!root) throw new Error("副本中找不到 " + name);
+            root.visible = true;
+            for (var i = 0; i < copy.layers.length; i++) {
                 var layer = copy.layers[i];
-                if (layer == empty) continue;
-                if (layer.name == MAIN) {
-                    found = true;
-                    layer.visible = true;
-                } else {
-                    layer.allLocked = false;
-                    layer.remove();
-                }
+                if (layer.id != root.id && layer.visible) layer.visible = false;
             }
-            if (!found) throw makeTaggedError("BOUNDARY", "无法检查 MAIN 可见边界或透明区域，已跳过：MAIN not found");
-
-            function clean(container) {
-                for (var j = container.layers.length - 1; j >= 0; j--) {
-                    var l = container.layers[j];
-                    if (l == empty) continue;
-                    if (!l.visible || l.name == SIZE || (l.typename == "ArtLayer" && l.isBackgroundLayer)) {
-                        l.allLocked = false;
-                        l.remove();
-                    } else if (l.typename == "LayerSet") {
-                        clean(l);
-                    }
-                }
-            }
-            clean(copy);
+            if (name == MAIN && root.typename == "LayerSet") hideNestedSize(root);
+            // Keep Merge Visible available even for a completely empty group.
+            copy.activeLayer = root;
+            copy.artLayers.add();
+            copy.artLayers.add();
             copy.mergeVisibleLayers();
 
             var b = copy.activeLayer.bounds;
             var bounds = [b[0].as("px"), b[1].as("px"), b[2].as("px"), b[3].as("px")];
             var w = copy.width.as("px");
             var h = copy.height.as("px");
-            if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0
-                || bounds[2] <= bounds[0] || bounds[3] <= bounds[1]
+            if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0 ||
+                !isFinite(bounds[0]) || !isFinite(bounds[1]) || !isFinite(bounds[2]) || !isFinite(bounds[3])) {
+                throw new Error("无效画布或边界数据");
+            }
+            if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]
                 || bounds[2] <= 0 || bounds[3] <= 0 || bounds[0] >= w || bounds[1] >= h) {
-                throw makeTaggedError("BOUNDARY", "MAIN 没有画布内的有效可见内容。");
+                return null;
             }
 
             var missing = -1;
-            if (bounds[0] <= 1 && bounds[1] <= 1 && bounds[2] >= w - 1 && bounds[3] >= h - 1) {
+            if (checkCoverage && bounds[0] <= 1 && bounds[1] <= 1 && bounds[2] >= w - 1 && bounds[3] >= h - 1) {
                 var margin = (w > 2 && h > 2) ? 1 : 0;
                 if (margin) copy.crop([margin, margin, w - margin, h - margin]);
                 if (copy.bitsPerChannel != BitsPerChannelType.EIGHT) {
@@ -125,7 +134,7 @@
             return { bounds: bounds, width: w, height: h, kind: kind };
         } catch (err) {
             if (err && err.__tag) throw err;
-            throw makeTaggedError("BOUNDARY", "无法检查 MAIN 可见边界或透明区域，已跳过：" + err);
+            throw makeTaggedError("BOUNDARY", "无法检查 " + name + " 可见边界或透明区域，已跳过：" + err);
         } finally {
             try {
                 if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
@@ -160,7 +169,9 @@
         } catch (err) {
             throw makeTaggedError("BOUNDARY", "MAIN 缩小失败，已跳过：" + err);
         }
-        return measureMain(sourceDoc);
+        var result = measureContent(sourceDoc, MAIN, true);
+        if (!result) throw makeTaggedError("BOUNDARY", "MAIN 缩小后没有画布内的有效可见内容。");
+        return result;
     }
 
     function unLockAllLayerExceptBG(doc) {
@@ -204,13 +215,6 @@
         }
     }
 
-    function selectNamedMAIN(doc, isLayerSet) {
-        var tmp = doc.artLayers.add();
-        tmp.name = "----active----";
-        doc.artLayers.getByName("----active----").remove();
-        doc.activeLayer = isLayerSet ? doc.layerSets.getByName(MAIN) : doc.artLayers.getByName(MAIN);
-    }
-
     function toSmartObject() {
         executeAction(stringIDToTypeID("newPlacedLayer"), undefined, DialogModes.NO);
     }
@@ -223,16 +227,6 @@
         list.putReference(r);
         d.putList(charIDToTypeID("null"), list);
         d.putBoolean(charIDToTypeID("TglO"), true);
-        executeAction(charIDToTypeID("Shw "), d, DialogModes.NO);
-    }
-
-    function showSIZE() {
-        var d = new ActionDescriptor();
-        var list = new ActionList();
-        var r = new ActionReference();
-        r.putName(charIDToTypeID("Lyr "), SIZE);
-        list.putReference(r);
-        d.putList(charIDToTypeID("null"), list);
         executeAction(charIDToTypeID("Shw "), d, DialogModes.NO);
     }
 
@@ -270,6 +264,15 @@
         executeAction(stringIDToTypeID("rasterizeLayer"), d, DialogModes.NO);
     }
 
+    function selectById(id) {
+        var d = new ActionDescriptor();
+        var r = new ActionReference();
+        r.putIdentifier(charIDToTypeID("Lyr "), id);
+        d.putReference(charIDToTypeID("null"), r);
+        d.putBoolean(charIDToTypeID("MkVs"), false);
+        executeAction(charIDToTypeID("slct"), d, DialogModes.NO);
+    }
+
     function allChildrenToSmartObjInGroup(doc) {
         function groupById(id) {
             var d = new ActionDescriptor();
@@ -281,14 +284,6 @@
             d.putReference(charIDToTypeID("From"), r2);
             executeAction(charIDToTypeID("Mk  "), d, DialogModes.NO);
         }
-        function selectById(id) {
-            var d = new ActionDescriptor();
-            var r = new ActionReference();
-            r.putIdentifier(charIDToTypeID("Lyr "), id);
-            d.putReference(charIDToTypeID("null"), r);
-            d.putBoolean(charIDToTypeID("MkVs"), false);
-            executeAction(charIDToTypeID("slct"), d, DialogModes.NO);
-        }
         var M = doc.activeLayer;
         var children = M.layers;
         var clipParentIds = [];
@@ -296,6 +291,7 @@
         var clipIsBegin = false;
         for (var i = 0; i < children.length; i++) {
             var layer = children[i];
+            if (!layer.visible) continue;
             clipIsBegin = (layer.grouped == true);
             if (i > 0 && clipIsBegin && i + 1 < children.length) {
                 var afterLayer = children[i + 1];
@@ -459,20 +455,6 @@
         );
     }
 
-    function hasSizeLayer(doc) {
-        try {
-            doc.activeLayer = doc.layerSets.getByName(SIZE);
-            return true;
-        } catch (e1) {
-            try {
-                doc.activeLayer = doc.artLayers.getByName(SIZE);
-                return true;
-            } catch (e2) {
-                return false;
-            }
-        }
-    }
-
     function hasDontMergeLayer(doc) {
         try {
             doc.artLayers.getByName(MAIN_DONT_MERGE);
@@ -492,159 +474,138 @@
     var doc = null;
     var initialHistory = null;
     var mainType = "none";
+    var stage = "打开源文件";
+    var savedTif = "";
+    var savedJpg = "";
 
     try {
         app.displayDialogs = DialogModes.NO;
-        doc = app.open(new File(cfg.file_path));
+        var existingIds = {};
+        for (var di = 0; di < app.documents.length; di++) {
+            existingIds[app.documents[di].id] = true;
+        }
+        var opened = app.open(new File(cfg.file_path));
+        if (existingIds[opened.id]) throw new Error("源文件已在 Photoshop 打开，为保护原稿已跳过。");
+        doc = opened;
         app.activeDocument = doc;
         initialHistory = doc.activeHistoryState;
 
-        var isLayerSet = true;
-        var hasMainSet = false;
-        try {
-            doc.layerSets.getByName(MAIN);
-            hasMainSet = true;
-        } catch (e) {}
-
-        if (hasMainSet) {
-            selectNamedMAIN(doc, true);
-            mainType = "main_set";
-            isLayerSet = true;
-        } else {
-            var hasMainArt = false;
-            try {
-                doc.artLayers.getByName(MAIN);
-                hasMainArt = true;
-            } catch (e) {}
-            if (hasMainArt) {
-                selectNamedMAIN(doc, false);
-                mainType = "main_layer";
-                isLayerSet = false;
-            } else if (cfg.permissive) {
-                if (doc.layerSets.length > 0) {
-                    doc.activeLayer = doc.layerSets[0];
-                    doc.activeLayer.name = MAIN;
-                    mainType = "anyone_set";
-                    isLayerSet = true;
-                } else {
-                    mainType = "not_main";
-                    if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-                    return encodeResult({ ok: false, main_type: mainType, message: "未找到 MAIN 图层或图层组。" });
-                }
-            } else {
-                mainType = "not_main";
-                if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-                return encodeResult({ ok: false, main_type: mainType, message: "未找到 MAIN 图层或图层组。" });
-            }
+        stage = "识别 MAIN 和 SIZE";
+        var main = topLayer(doc, MAIN);
+        var size = topLayer(doc, SIZE);
+        var hasDontMerge = hasDontMergeLayer(doc);
+        if (main) {
+            mainType = main.typename == "LayerSet" ? "main_set" : "main_layer";
+        } else if (!size && cfg.permissive && doc.layerSets.length) {
+            main = doc.layerSets[0];
+            main.name = MAIN;
+            mainType = "anyone_set";
+        } else if (!size) {
+            mainType = "not_main";
+            if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
+            return encodeResult({ ok: false, main_type: mainType, message: "未找到顶层 MAIN 或 SIZE。" });
         }
 
-        // Legacy boundary measurement before merging can absorb SIZE or background.
+        var legacy = cfg.resize_mode == "legacy";
         var measurement = null;
-        if (cfg.resize_mode == "legacy") {
-            measurement = measureMain(doc);
-            if (cfg.shrink_source) {
+        if (main && (legacy || size)) {
+            stage = "检查 MAIN 边界";
+            measurement = measureContent(doc, MAIN, legacy);
+            if (!measurement && !size) {
+                throw makeTaggedError("BOUNDARY", "MAIN 没有画布内的有效可见内容。");
+            }
+        }
+        var sizeOnly = size && !measurement;
+        if (sizeOnly) {
+            stage = "检查 SIZE 可见内容";
+            if (!measureContent(doc, SIZE, false)) {
+                throw makeTaggedError("BOUNDARY", "SIZE 没有画布内的有效可见内容，且没有可用的 MAIN。");
+            }
+            mainType = "size_only";
+        } else {
+            if (main.typename != "LayerSet" && main.kind != LayerKind.SMARTOBJECT) {
+                mainType = "not_main";
+                if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
+                return encodeResult({ ok: false, main_type: mainType, message: "MAIN 图层不是智能对象。" });
+            }
+            if (legacy && cfg.shrink_source) {
+                stage = "预缩小 MAIN";
                 measurement = shrinkMain(doc, measurement, cfg.size);
             }
         }
 
-        app.displayDialogs = DialogModes.NO;
-        unLockAllLayerExceptBG(doc);
-        delBackgroundLayer(doc);
-
-        if (isLayerSet) {
-            selectNamedMAIN(doc, true);
-        } else {
-            var s = doc.activeLayer;
-            if (s.name == MAIN && s.kind == LayerKind.SMARTOBJECT) {
-                selectNamedMAIN(doc, false);
-            } else {
-                var matchedSO = false;
-                for (var li = 0; li < doc.artLayers.length; li++) {
-                    var al = doc.artLayers[li];
-                    if (!(al.name == MAIN && al.kind == LayerKind.SMARTOBJECT)) {
-                        if (al.name == MAIN && al.kind != LayerKind.SMARTOBJECT) {
-                            al.name = "__" + al.name;
-                        } else {
-                            mainType = "not_main";
-                            if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-                            return encodeResult({ ok: false, main_type: mainType, message: "MAIN 图层不是智能对象。" });
-                        }
-                    } else {
-                        selectNamedMAIN(doc, false);
-                        matchedSO = true;
-                        break;
-                    }
-                }
-                if (!matchedSO) {
-                    mainType = "not_main";
-                    if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-                    return encodeResult({ ok: false, main_type: mainType, message: "MAIN 图层不是智能对象。" });
+        stage = "整理图层与处理压缩";
+        app.preferences.rulerUnits = Units.PIXELS;
+        if (size) {
+            // Keep SIZE (including hidden children) out of every MAIN action.
+            // Prune only unrelated roots from the layered export.
+            size.visible = true;
+            if (!sizeOnly) main.visible = true;
+            for (var li = doc.layers.length - 1; li >= 0; li--) {
+                var other = doc.layers[li];
+                if (other.id == size.id || (!sizeOnly && other.id == main.id)) continue;
+                if (other.isBackgroundLayer) other.isBackgroundLayer = false;
+                if (other.allLocked) other.allLocked = false;
+                other.remove();
+            }
+            if (!sizeOnly) {
+                selectById(main.id);
+                if (cfg.compress && main.typename == "LayerSet") {
+                    allChildrenToSmartObjInGroup(doc);
                 }
             }
-        }
-
-        app.preferences.rulerUnits = Units.PIXELS;
-
-        var hasSize = hasSizeLayer(doc);
-        var hasDontMerge = hasDontMergeLayer(doc);
-        if (!hasSize && !hasDontMerge) {
-            toSmartObject();
-        }
-        var layerLen = doc.layers.length;
-        if (!hasSize && !hasDontMerge) {
-            showOnly();
-        }
-        if (hasSizeLayer(doc)) {
-            showSIZE();
-        }
-        if (layerLen > 1) {
-            delHideLayer();
-        }
-        selectAllLayer();
-
-        if (cfg.compress) {
-            if (!hasSize && !hasDontMerge) {
-                if (layerLen > 1) mergeNew(doc);
-                rasterizeLayer();
-            } else if (!hasDontMerge) {
-                selectNamedMAIN(doc, true);
-                showOnly();
-                showSIZE();
-                if (layerLen > 1) delHideLayer();
-                allChildrenToSmartObjInGroup(doc);
-            } else {
-                selectNamedMAIN(doc, true);
-                showOnly();
-                if (layerLen > 1) delHideLayer();
-                allChildrenToSmartObjInGroup(doc);
+        } else {
+            unLockAllLayerExceptBG(doc);
+            delBackgroundLayer(doc);
+            selectById(main.id);
+            if (!hasDontMerge) toSmartObject();
+            var layerLen = doc.layers.length;
+            if (!hasDontMerge) showOnly();
+            if (layerLen > 1) delHideLayer();
+            selectAllLayer();
+            if (cfg.compress) {
+                if (!hasDontMerge) {
+                    if (layerLen > 1) mergeNew(doc);
+                    rasterizeLayer();
+                } else {
+                    selectById(main.id);
+                    showOnly();
+                    if (layerLen > 1) delHideLayer();
+                    if (main.typename == "LayerSet") allChildrenToSmartObjInGroup(doc);
+                }
             }
         }
 
         if (cfg.srgb) {
+            stage = "转换 sRGB";
             doc.convertProfile("sRGB IEC61966-2.1", Intent.PERCEPTUAL, true, true);
         }
 
-        if (cfg.sharpen > 0) {
+        if (!sizeOnly && cfg.sharpen > 0) {
+            stage = "锐化";
+            if (size) {
+                selectById(main.id);
+                if (main.typename == "LayerSet") toSmartObject();
+            }
             sharpenLayers(cfg.sharpen);
-            if (hasSize) {
+            if (size) {
                 for (var si = 0; si < cfg.sharpen; si++) mergeNew(doc);
             } else {
                 mergeVis();
             }
         }
 
-        if (cfg.compress && !hasDontMerge) {
-            toSmartObject();
-        }
+        stage = "准备缩放图层";
+        if (!size && cfg.compress && !hasDontMerge) toSmartObject();
+        if (!size) selectAllLayer();
 
-        selectAllLayer();
-
+        stage = "裁剪与缩放";
         var canvasW = doc.width.as("px");
         var canvasH = doc.height.as("px");
 
         if (cfg.resize_mode != "legacy") {
             applyNonLegacyResize(doc, cfg);
-        } else if (measurement.kind == "full_canvas") {
+        } else if (sizeOnly || measurement.kind == "full_canvas") {
             var factor = cfg.size / Math.min(canvasW, canvasH);
             ensureNoEnlargement(canvasW, canvasH, canvasW * factor, canvasH * factor);
             doc.resizeImage(
@@ -694,6 +655,7 @@
         }
 
         app.preferences.rulerUnits = origUnits;
+        stage = "创建背景";
         newBackground(doc);
 
         var stem = baseNameNoExt(doc.name);
@@ -701,43 +663,53 @@
         var jpgFile = cfg.export_dir + "/" + stem + ".jpg";
 
         if (cfg.tiff) {
+            stage = "保存 TIFF";
             var tiffOpt = new TiffSaveOptions();
             tiffOpt.layers = true;
             doc.saveAs(new File(tifFile), tiffOpt, true);
+            savedTif = tifFile;
         }
         if (cfg.jpg) {
+            stage = "保存 JPG";
             var jpgOpt = new JPEGSaveOptions();
             jpgOpt.quality = 12;
             doc.saveAs(new File(jpgFile), jpgOpt, true);
+            savedJpg = jpgFile;
         }
 
         if (cfg.close_document) {
+            stage = "关闭导出文档";
             doc.close(SaveOptions.DONOTSAVECHANGES);
-            try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
+            if (!app.documents.length) {
+                try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
+            }
         }
 
         return encodeResult({
             ok: true,
             main_type: mainType,
-            jpg_path: cfg.jpg ? jpgFile : "",
-            tif_path: cfg.tiff ? tifFile : ""
+            jpg_path: savedJpg,
+            tif_path: savedTif
         });
     } catch (err) {
         var tag = (err && err.__tag) ? err.__tag : "";
-        var msg = (err && err.message) ? err.message : String(err);
-        if (doc && (tag == "ENLARGE" || tag == "BOUNDARY")) {
+        var msg = "【" + stage + "】" + ((err && err.message) ? err.message : String(err));
+        if (!tag && err && err.line) msg += " (JSX " + err.line + ")";
+        if (doc) {
             try {
                 if (initialHistory) doc.activeHistoryState = initialHistory;
-            } catch (e1) {}
+            } catch (e1) { msg += "；恢复初始历史记录失败：" + e1; }
             try {
                 if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-            } catch (e2) {}
+            } catch (e2) { msg += "；关闭导出文档失败：" + e2; }
         }
         return encodeResult({
             ok: false,
             main_type: mainType,
             skipped_enlargement: tag == "ENLARGE",
             skipped_boundary: tag == "BOUNDARY",
+            jpg_path: savedJpg,
+            tif_path: savedTif,
             message: msg
         });
     } finally {

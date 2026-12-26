@@ -4,8 +4,9 @@
 //! non-blocking background export.
 
 use crate::exporter::{load_embedded_atn, run_batch_export, BatchEvent};
+use crate::exporter::log::{self, BatchLog, LogHandle};
 use crate::files::{
-    check_duplicate_outputs, collect_dropped, collect_folder, deduplicate,
+    collect_dropped, collect_folder, deduplicate,
     default_export_dir_for_file, ExportItem,
 };
 use crate::photoshop_com::{
@@ -30,7 +31,7 @@ use std::time::{Duration, Instant};
 const TIP_PNG: &[u8] = include_bytes!("../Assets/tip.png");
 
 const COMPRESS_TOOLTIP: &str = "不压缩可能会因为源文件过大无法裁剪。\n\
-对于被识别为尺寸图的文件，默认不压缩，并且自动转换 MAIN 组下的部分图层为智能对象。\n\
+SIZE 只随画布缩放，不参与压缩。仅有 SIZE 或 MAIN 为空时，无需添加占位组。\n\
 【添加不压缩 MAIN 标记（MIAN-DONTMERGE）】说明：\n\
 标记后 MAIN 子图层会自动转为智能对象，可能导致组内调整图层效果变化，请仅给拼合组合图标记。";
 
@@ -86,6 +87,7 @@ pub struct ExportApp {
     export_target_label: String,
     export_restart_reason: String,
     export_rx: Option<Receiver<BatchEvent>>,
+    export_log: Option<LogHandle>,
 
     show_options_window: bool,
     show_tip_window: bool,
@@ -135,6 +137,7 @@ impl ExportApp {
             export_target_label: String::new(),
             export_restart_reason: String::new(),
             export_rx: None,
+            export_log: None,
             show_options_window: false,
             show_tip_window: false,
             tip_texture: None,
@@ -239,6 +242,18 @@ impl ExportApp {
         }
     }
 
+    fn open_export_logs(&mut self) {
+        match log::directory().and_then(|dir| fs::create_dir_all(&dir).map(|_|dir)) {
+            Ok(dir) => open_folder_in_explorer(&dir),
+            Err(e) => self.notices.push(NoticeDialog {
+                title: "无法打开导出日志".into(),
+                summary: e.to_string(),
+                details: format!("桌面\\{}",log::FOLDER),
+                is_error: true,
+            }),
+        }
+    }
+
     fn start_export(&mut self, ctx: &Context) {
         if self.items.is_empty() {
             self.notices.push(NoticeDialog {
@@ -249,22 +264,20 @@ impl ExportApp {
             });
             return;
         }
-        if !self.settings.jpg && !self.settings.tiff {
-            self.notices.push(NoticeDialog {
-                title: "检查导出设置".to_string(),
-                summary: "请至少选择一种导出格式（JPG 或 TIFF）。".to_string(),
-                details: String::new(),
-                is_error: true,
-            });
-            return;
-        }
-        let (size, padding) = match self.parse_size_inputs() {
+        let mut log = BatchLog::on_desktop(self.items.len());
+        let inputs = if !self.settings.jpg && !self.settings.tiff {
+            Err("请至少选择一种导出格式（JPG 或 TIFF）。".to_string())
+        } else {
+            self.parse_size_inputs()
+        };
+        let (size, padding) = match inputs {
             Ok(v) => v,
             Err(err) => {
+                log.finish(Some(&err));
                 self.notices.push(NoticeDialog {
                     title: "检查导出设置".to_string(),
                     summary: err,
-                    details: String::new(),
+                    details: log.handle.take_warning().unwrap_or_default(),
                     is_error: true,
                 });
                 return;
@@ -281,16 +294,6 @@ impl ExportApp {
             .iter()
             .map(|it| it.source_export_dir.clone())
             .collect();
-        if let Err(err) = check_duplicate_outputs(&self.items, &output_dirs) {
-            self.notices.push(NoticeDialog {
-                title: "检查导出设置".to_string(),
-                summary: err,
-                details: String::new(),
-                is_error: true,
-            });
-            return;
-        }
-
         self.persist_now();
         for item in &mut self.items {
             item.status_prefix.clear();
@@ -308,13 +311,35 @@ impl ExportApp {
         self.export_target_label.clear();
         self.export_restart_reason.clear();
         self.export_rx = Some(rx);
+        self.export_log = Some(log.handle.clone());
 
-        thread::spawn(move || {
-            run_batch_export(&manager, &items, &output_dirs, &settings, false, |event| {
-                let _ = tx.send(event);
+        let worker = thread::Builder::new().name("export".into()).spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_batch_export(&manager, &items, &output_dirs, &settings, false, &mut log, |event| {
+                    let _ = tx.send(event);
+                    ctx_clone.request_repaint();
+                });
+            }));
+            if let Err(err) = result {
+                let reason = err.downcast_ref::<String>().map(String::as_str)
+                    .or_else(|| err.downcast_ref::<&str>().copied()).unwrap_or("未知错误");
+                let message = format!("导出线程异常退出：{reason}");
+                log.finish(Some(&message));
+                let _ = tx.send(BatchEvent::ConnectionError { message });
                 ctx_clone.request_repaint();
-            });
+            }
         });
+        if let Err(err) = worker {
+            let message = format!("无法启动导出线程：{err}");
+            if let Some(handle) = self.export_log.take() {
+                handle.interrupt(&message);
+            }
+            self.export_rx = None;
+            self.exporting = false;
+            self.notices.push(NoticeDialog {
+                title: "导出中断".into(), summary: message, details: String::new(), is_error: true,
+            });
+        }
     }
 
     fn poll_export_events(&mut self) {
@@ -324,6 +349,14 @@ impl ExportApp {
             while let Ok(ev) = rx.try_recv() {
                 events.push(ev);
             }
+        }
+        if let Some(message) = self.export_log.as_ref().and_then(LogHandle::take_warning) {
+            self.notices.push(NoticeDialog {
+                title: "导出日志异常".into(),
+                summary: message,
+                details: "日志异常不会阻止文件导出。".into(),
+                is_error: true,
+            });
         }
         for ev in events {
             match ev {
@@ -346,6 +379,11 @@ impl ExportApp {
                             item.status_prefix = "SKIP_BOUNDARY".to_string();
                             item.tooltip = result.message;
                         } else if result.ok {
+                            item.tooltip = if result.main_type == "size_only" {
+                                "SIZE 已按画布缩放，保留分层。".to_string()
+                            } else {
+                                String::new()
+                            };
                             item.status_prefix = match result.main_type.as_str() {
                                 "main_set" => "OK_SET".to_string(),
                                 "anyone_set" => "OK_ANY".to_string(),
@@ -364,9 +402,10 @@ impl ExportApp {
                 BatchEvent::ConnectionError { message } => {
                     finished = true;
                     self.notices.push(NoticeDialog {
-                        title: "无法连接 Photoshop".to_string(),
+                        title: "导出中断".to_string(),
                         summary: message,
-                        details: String::new(),
+                        details: format!("已收到 {}/{} 份结果。点击底部“日志”查看本批详情。",
+                            self.export_progress.0, self.export_progress.1),
                         is_error: true,
                     });
                 }
@@ -398,7 +437,7 @@ impl ExportApp {
                         self.notices.push(NoticeDialog {
                             title: "边界检查失败".to_string(),
                             summary: format!(
-                                "{} 个文件无法确认 MAIN 的可见内容，已跳过且未导出。",
+                                "{} 个文件无法确认主体或尺寸图的可见内容，已跳过且未导出。",
                                 skipped_boundary.len()
                             ),
                             details: skipped_boundary.join("\n\n"),
@@ -419,6 +458,7 @@ impl ExportApp {
         if finished {
             self.exporting = false;
             self.export_rx = None;
+            self.export_log = None;
             self.refresh_com(None);
         }
     }
@@ -534,31 +574,42 @@ impl ExportApp {
                     self.mark_dirty();
                 }
                 ui.add_space(2.0);
-                if classic_checkbox(ui, &mut self.settings.close_document, "自动关闭文档（每文件自动清缓存）", None) {
+                if classic_checkbox(ui, &mut self.settings.close_document, "自动关闭本次导出的文档", None) {
                     self.mark_dirty();
                 }
                 ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.label("每导出");
-                    if classic_line_edit(
-                        ui,
-                        &mut self.restart_n_text,
-                        46.0,
-                        "设为 0 关闭定期重启；默认 25。仅在 PS 无其他打开文档时自动安全重启。",
-                    ) {
-                        self.restart_n_text.retain(|c| c.is_ascii_digit());
+                ui.add_enabled_ui(self.settings.close_document, |ui| {
+                    if classic_checkbox(ui, &mut self.settings.resume_after_ps_exit, "PS 退出后自动启动并续导（默认开启）", None) {
                         self.mark_dirty();
                     }
-                    ui.label("个文件自动安全重启 PS（0=关）");
                 });
-                if classic_checkbox(
-                    ui,
-                    &mut self.settings.auto_restart_on_issue,
-                    "写出失败 / 内存过高 / 连续卡顿时自动重启续导",
-                    None,
-                ) {
+                ui.small("仅限空会话开始的批次。手动退出也会触发，结果未知的文件不重试。");
+                if classic_checkbox(ui, &mut self.settings.allow_ps_restart, "允许导出工具主动重启 PS（默认关闭）", None) {
                     self.mark_dirty();
                 }
+                ui.add_enabled_ui(self.settings.allow_ps_restart && self.settings.close_document, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("每导出");
+                        if classic_line_edit(
+                            ui,
+                            &mut self.restart_n_text,
+                            46.0,
+                            "设为 0 关闭定期重启；默认 25。仅在 PS 无其他打开文档时自动安全重启。",
+                        ) {
+                            self.restart_n_text.retain(|c| c.is_ascii_digit());
+                            self.mark_dirty();
+                        }
+                        ui.label("个文件自动安全重启 PS（0=关）");
+                    });
+                    if classic_checkbox(
+                        ui,
+                        &mut self.settings.auto_restart_on_issue,
+                        "写出失败 / 内存过高 / 连续卡顿时自动重启续导",
+                        None,
+                    ) {
+                        self.mark_dirty();
+                    }
+                });
 
                 ui.add_space(6.0);
                 ui.separator();
@@ -908,6 +959,10 @@ impl ExportApp {
 impl eframe::App for ExportApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.poll_export_events();
+        if let Some(log) = &self.export_log {
+            log.note_wait();
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
         self.handle_dropped_files(ctx);
 
         if let Some(since) = self.dirty_since {
@@ -1225,7 +1280,8 @@ impl eframe::App for ExportApp {
             // Row 8: Subtle 1-line PS COM status bar
             ui.horizontal(|ui| {
                 let (ps_text, ps_color) = self.footer_ps_status();
-                ui.add(
+                ui.add_sized(
+                    [(ui.available_width() - 115.0).max(20.0), 20.0],
                     egui::Label::new(RichText::new(ps_text).small().color(ps_color))
                         .truncate(),
                 );
@@ -1237,6 +1293,12 @@ impl eframe::App for ExportApp {
                             self.show_options_window = true;
                         }
                     });
+                    if classic_button(ui, "日志", Vec2::new(40.0, 20.0), None, false)
+                        .on_hover_text(format!("打开桌面上的「{}」\n仅异常批次保留日志", log::FOLDER))
+                        .clicked()
+                    {
+                        self.open_export_logs();
+                    }
                 });
             });
         });
@@ -1245,6 +1307,9 @@ impl eframe::App for ExportApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(handle) = &self.export_log {
+            handle.interrupt("导出程序在批次结束前退出，尚未收到结果的文件状态未知。");
+        }
         self.persist_now();
     }
 }
@@ -1840,7 +1905,7 @@ fn configure_classic_windows_visuals(ctx: &Context) {
 }
 
 pub fn window_title() -> String {
-    let base = "151500PX-Export 0.5.2";
+    let base = concat!("151500PX-Export ", env!("CARGO_PKG_VERSION"));
     if is_current_process_elevated() {
         format!("{base} [UAC]")
     } else {

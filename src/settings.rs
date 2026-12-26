@@ -41,10 +41,18 @@ pub struct ExportSettings {
     pub resolution_unit: String,
     pub dont_enlarge: bool,
     pub resample: String,
+    #[serde(default)]
+    pub allow_ps_restart: bool,
+    #[serde(default = "default_resume_after_exit")]
+    pub resume_after_ps_exit: bool,
     #[serde(default = "default_restart_every_n")]
     pub restart_every_n: i32,
     #[serde(default = "default_auto_restart_on_issue")]
     pub auto_restart_on_issue: bool,
+}
+
+fn default_resume_after_exit() -> bool {
+    true
 }
 
 fn default_restart_every_n() -> i32 {
@@ -84,6 +92,8 @@ impl Default for ExportSettings {
             resolution_unit: "ppi".to_string(),
             dont_enlarge: true,
             resample: "bicubic_sharper".to_string(),
+            allow_ps_restart: false,
+            resume_after_ps_exit: default_resume_after_exit(),
             restart_every_n: 25,
             auto_restart_on_issue: true,
         }
@@ -203,6 +213,8 @@ impl ExportSettings {
         s.resolution_unit = get_str("resolution_unit", &s.resolution_unit);
         s.dont_enlarge = get_bool("dont_enlarge", s.dont_enlarge);
         s.resample = get_str("resample", &s.resample);
+        s.allow_ps_restart = get_bool("allow_ps_restart", false);
+        s.resume_after_ps_exit = get_bool("resume_after_ps_exit", s.resume_after_ps_exit);
         s.restart_every_n = get_i32("restart_every_n", s.restart_every_n);
         s.auto_restart_on_issue = get_bool("auto_restart_on_issue", s.auto_restart_on_issue);
         s.normalize()
@@ -443,6 +455,17 @@ pub fn resolve_destinations(original: &[PathBuf], values: &ExportSettings) -> Re
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn restart_requires_opt_in_even_for_old_defaults() {
+        let mut old = serde_json::json!({"restart_every_n":25,"auto_restart_on_issue":true});
+        assert!(!ExportSettings::from_json_map(old.as_object().unwrap()).allow_ps_restart);
+        assert!(ExportSettings::from_json_map(old.as_object().unwrap()).resume_after_ps_exit);
+        old["resume_after_ps_exit"] = Value::Bool(false);
+        old["allow_ps_restart"] = Value::Bool(true);
+        assert!(ExportSettings::from_json_map(old.as_object().unwrap()).allow_ps_restart);
+        assert!(!ExportSettings::from_json_map(old.as_object().unwrap()).resume_after_ps_exit);
+    }
 
     #[test]
     fn corrupt_and_legacy_migration() {

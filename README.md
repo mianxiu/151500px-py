@@ -4,6 +4,32 @@
 
 > 旧版 Python + PySide6 源码与辅助程序已归档至 `legacy/` 目录。
 
+## 启动 Photoshop
+
+PS 已运行时，导出工具会核对进程、安装路径和版本，再连接现有会话。PS 未运行时，采用与 151500px-menu 相同的桌面启动方式。由 Windows 桌面的 Explorer 调起导出程序内置的助手，助手核对 COM 注册路径后启动选定的 Photoshop。无需安装或运行菜单程序。
+
+同一启动请求只能执行一次。启动结果未知时，程序会提示并停止重复启动。
+
+### 批量导出期间 PS 退出
+
+右上角齿轮里的 **PS 退出后自动启动并续导** 默认开启。它不会关闭正在运行的 PS。仅当批次开始时没有打开文档，且勾选了自动关闭本次导出的文档时生效。手动退出 PS 也可能触发续导，需要手动关掉 PS 时可提前取消勾选。
+
+- 两份文件之间退出时，程序重新启动原版本，从第一份未开始的文件继续。已完成的文件不会重做。
+- 如果 PS 已收到脚本但没有返回可靠结果，该文件会在界面和日志中标为结果未知。程序继续下一份，不自动重发这份文件。请核对该文件的 JPG 和 TIFF。
+- 只有 Windows 确认原进程已退出且还有文件未开始时才会启动。原进程仍在、出现其他 PS 会话、启动结果未知或重新打开后出现恢复文档时，程序会停止续导并保留日志。每批最多恢复 3 次。
+
+续导依靠仍在运行的导出程序维护队列。导出程序本身退出或电脑重启后不会自动恢复。
+
+## 排查批量导出中断
+
+点击窗口底部的 **日志**，或直接打开 Windows 桌面的 **151500PX-Export 导出日志** 文件夹。程序会跟随 Windows 实际的桌面位置。完全正常的批次结束后不保留日志。发生跳过、失败、结果未知、长时间无进度、重启或中断时，保留整批 `.log`，包含异常前已成功处理的文件。
+
+1. 先看末尾的 **批次结束** 或 **批次中断**，核对成功、跳过、失败、结果未知及未开始的数量。发生中断时可查看最后执行的步骤和错误信息。
+2. 按文件序号查 **文件开始** 和对应的结果。记录包含输入、输出路径、耗时、图层类型、PS 进程和内存。若 TIFF 保存完成后 JPG 出错，仍会列出已保存的 TIFF。
+3. 连续 60 秒没有新进度时，界面会写入 **等待中**。这条记录不能证明 PS 已崩溃。遇到断电、进程被强制结束等情况，可能没有结束记录。只有开始记录的文件结果未知，需核对输出目录，未开始的文件可对照队列确认。
+
+导出期间会有一份 `.临时记录.txt`，正常完成后自动清除。如果突然断电或强制关闭后没有 `.log`，可查看同一目录留下的临时记录。无法创建或写入日志时，程序会提示并继续导出。记录包含完整文件路径和 PS 报错，分享前请检查敏感信息。桌面若由 OneDrive 管理，会遵循现有的同步设置。
+
 ## 构建与测试
 
 前置环境：Windows 10/11 x64、MSVC Build Tools、Rust（`stable-x86_64-pc-windows-msvc`）。
@@ -18,9 +44,37 @@ cargo build --release
 # 命令行只读检查 Photoshop COM 默认版本与连通性
 target\release\1500px-export.exe --com-status
 
+# 连接目标 Photoshop，未运行时通过桌面助手启动
+target\release\1500px-export.exe --start-photoshop
+
 # 在真实 Photoshop 中执行临时文档边界与 JPG/TIFF 导出冒烟验证（不修改现有文档）
 target\release\1500px-export.exe --smoke-test
+
+# 在已启动且没有打开文档的 Photoshop 中连续导出 26 份临时 SIZE，验证默认不重启
+cargo test live_size_batch_crosses_old_restart_interval -- --ignored
 ```
+
+### 154 份混合文件连续导出测试
+
+测试通过批量导出入口生成 150 对 JPG 和分层 TIFF，另有 2 份空内容和 2 份尺寸不足的样本应跳过。使用临时文件，运行结束清理图像，在新建的报告目录保留逐项进度和解码结果。额外的 Python 和 Pillow 仅用于测试结果校验。
+
+在已打开、无文档的目标 Photoshop 会话中运行以下 PowerShell 命令。测试会校验进程和文档状态，期间请保留该会话。
+
+```powershell
+$psInstances = @(Get-Process -Name Photoshop)
+if ($psInstances.Count -ne 1) { throw "请确认只有一个目标 Photoshop 实例" }
+$env:STRESS_PS_PID = $psInstances[0].Id
+$env:STRESS_DOC_STATE = '0|0'
+$env:STRESS_PYTHON = (Get-Command python.exe).Source
+& $env:STRESS_PYTHON -c 'from PIL import Image'
+if ($LASTEXITCODE -ne 0) { throw "需要带 Pillow 的 Python" }
+$env:STRESS_REPORT = Join-Path $PWD ("stress-" + (Get-Date -Format yyyyMMdd-HHmmss))
+cargo test --locked live_mixed_stress -- --ignored --nocapture
+```
+
+要验证日志，可在相同测试条件下指定新的 `STRESS_REPORT` 目录，再运行 `cargo test --locked live_export_log -- --ignored --nocapture`。此测试包含 35 份文件，第 25 份模拟源文件缺失，检查第 26 份继续导出以及最终计数。
+
+在 Photoshop 2022 空会话下运行 `cargo test --locked live_ps2022_150 -- --ignored --nocapture`，可连续导出 150 份有效样本。该测试使用桌面日志目录，从临时记录中核对每份文件的队列、开始和结果及两种输出路径，核验 300 张图片，并确认正常批次不留下日志。每次测试使用新的 `STRESS_REPORT` 目录。
 
 ## 主要改进
 
@@ -28,15 +82,17 @@ target\release\1500px-export.exe --smoke-test
 - **Photoshop 版本（COM）自动读取与默认切换**（位于右上角齿轮「选项」及底栏「切换PS」）：
   - 自动扫描 `HKCR\Photoshop.Application.<数字>` 与 `LocalServer32`，列出全部已注册 COM 及已安装未注册的 Photoshop 版本（支持 2023–2026、Beta 及更早版本）。
   - **免管理员权限切换默认 COM**：仅写入 `HKEY_CURRENT_USER\Software\Classes\Photoshop.Application`（`CLSID` / `CurVer`）；首次切换前原子备份至 `%APPDATA%\151500px-export\photoshop-com-default.json`，写后核验失败自动回滚，支持一键「恢复原设置」。
-  - **单入口 COM `DoJavaScript`**：原生通过 Win32 `IDispatch` 调用 Photoshop；若本机已有唯一运行中的 Photoshop，优先连接该实例（避免误启动另一版本），未运行时按当前默认 COM 连接。
+  - **单入口 COM `DoJavaScript`** 使用 Win32 `IDispatch` 调用 Photoshop。每次导出都核对独立的请求标识，防止把上一份文件的结果算到当前文件。
   - **只读权限（UIPI）检测与导出前写权限预检**：「测试连接」不关闭或重启 Photoshop；检测双方管理员权限不一致时直接提示并提供一键提权重启入口；导出前自动探测目标目录写权限与只读旧文件，仅勾选 TIFF 时才创建 `TIFF` 子目录。
 - **导出稳定性与自动重启续导**（位于右上角齿轮「选项」）：
-  - 每导出并自动关闭一个文档后自动清理 PS 历史与内存缓存（`PurgeTarget.ALLCACHES`）。
-  - 支持配置「每导出 N 个文件自动安全重启 PS」（默认 `25`，设 `0` 关闭），以及开启「写出失败 / 内存过高 / 连续卡顿时自动重启续导」（自动监测 Photoshop 内存占用、连续超慢文件与写出/COM 异常，重启后自动重试当前文件 1 次；批次开始前若 PS 已有用户其他打开的文档则自动跳过重启以保护原稿）。
+  - 默认只关闭本次打开的导出文档。源文件已在 PS 中打开时跳过，其他文档仍打开时不清理全局缓存。
+  - **主动重启 PS 默认关闭**，和退出后续导分开设置。启用后，可按间隔（预设 25，0 关闭定期重启）、内存占用、连续慢文件或明确的写出失败触发正常退出。批次开始和重启前都必须确认没有打开的文档。不会强制结束 PS，也不会重发结果未知的导出请求。
 - **内置独立 UXP 动作面板（PS 23.3+）**：
   - 完整内嵌在单个 `1500px-export.exe` 中，无需 `.ccx`、完全独立于 `151500px-menu`；在「选项」中点击「一键安装 PS 面板 (UXP)」（需先关闭 PS）即可安装并安全登记到 `PS.json`（只增删改自身条目，不动其他插件）。
   - 在 Photoshop「增效工具 → 1500PX 导出助手」中提供实时文档导出体检灯（`MAIN` / `SIZE` / `MIAN-DONTMERGE`）及 4 个支持**一次 `Ctrl+Z` 撤销**的智能按钮（一键初始化 MAIN 组、选中设为 MAIN、选中设为/新建 SIZE 组、切换不压缩标记）。老版本 PS 仍保留顶部「导入动作 `.atn`」。
 - **导出规则与边界检查**：
+  - 顶层 `SIZE` 组或图层可独立导出，兼容旧稿里的空 `MAIN` 占位组。传统模式按原画布比例缩放至短边为目标尺寸，忽略主体预缩小和内边距。SIZE 不参与压缩或锐化，TIFF 保留其图层结构。若 SIZE 也没有画布内可见内容则跳过。
+  - 同时有可用的 `MAIN` 和顶层 `SIZE` 时，由 MAIN 决定传统模式的裁剪边界，SIZE 随画布处理。边界检查在副本中隐藏无关层，不逐层删除。检查出错时报告错误并跳过。
   - 保留 `MAIN` / `SIZE` / `MIAN-DONTMERGE` 压缩流程、sRGB 转换、右键单文件高反差锐化与宽容模式。
   - 在临时副本中测量 `MAIN` 实际可见内容（排除隐藏子层、`SIZE`、背景与其他顶层内容），区分“主体靠边”（方形裁剪）与“内容铺满”（四边允许 1 px 误差且无内部透明像素，按原画布比例输出）。
   - 所有模式禁止放大，源尺寸不足或边界检查失败时跳过并给出原因提示；常用选项自动保存至 `%APPDATA%\151500px-export\settings.json`。

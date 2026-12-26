@@ -1,9 +1,12 @@
 //! Unified batch export orchestrator over Photoshop COM DoJavaScript.
 
+pub mod log;
+mod recovery;
+use log::BatchLog;
 use crate::files::{export_jpgs_to_zip, ExportItem};
 use crate::photoshop_com::{
     graceful_quit_photoshop, memory_restart_threshold_mb, photoshop_process_ids, process_memory_mb,
-    resolve_target_from_snapshot, running_photoshop_instances, wait_photoshop_ready, ComApp,
+    resolve_target_from_snapshot, running_photoshop_instances, ComApp,
     PhotoshopComDefault, PhotoshopInstall, ResolvedTarget,
 };
 use crate::settings::ExportSettings;
@@ -18,6 +21,7 @@ const EMBEDDED_ATN: &[u8] = include_bytes!("../Assets/导出脚本初始化.atn"
 
 #[derive(Debug, Clone, Serialize)]
 struct ExportPayload {
+    request_id: String,
     file_path: String,
     export_dir: String,
     srgb: bool,
@@ -118,35 +122,30 @@ fn current_open_doc_count(app: &ComApp) -> Option<i32> {
         .and_then(|s| s.trim().parse::<i32>().ok())
 }
 
-fn safe_restart_photoshop(
-    app: Option<ComApp>,
-    prog_id: &str,
-    had_user_docs_before_batch: bool,
-    is_error_recovery: bool,
-) -> Result<ComApp, String> {
-    if had_user_docs_before_batch {
-        return Err("批次开始前 Photoshop 已有其他打开的文档，已跳过自动重启以保护原稿。".to_string());
-    }
-    if let Some(ref com) = app {
-        if let Some(count) = current_open_doc_count(com) {
-            if count > 0 {
-                if !is_error_recovery {
-                    return Err(format!(
-                        "Photoshop 当前仍有 {count} 个打开的文档，已跳过自动重启以保护原稿。"
-                    ));
-                }
-                // Error recovery with 0 initial user docs: close any leftover batch document without saving.
-                let _ = com.do_javascript(
-                    "try { while(app.documents.length > 0) { app.documents[app.documents.length - 1].close(SaveOptions.DONOTSAVECHANGES); } } catch(e) {}",
-                );
-            }
-        }
-    }
+fn restart_enabled(settings: &ExportSettings, initial_count: Option<i32>) -> bool {
+    settings.allow_ps_restart && settings.close_document && initial_count == Some(0)
+}
 
+fn verify_version(app: &ComApp, target: &ResolvedTarget) -> Result<(), String> {
+    let actual = app.version()?;
+    if actual.split('.').take(2).ne(target.version.split('.').take(2)) {
+        return Err(format!("Photoshop 版本与导出目标不匹配：{} / {actual}", target.version));
+    }
+    Ok(())
+}
+
+fn restart_candidate(app: &ComApp, target: &ResolvedTarget) -> Option<u32> {
     let pids = photoshop_process_ids();
-    // Only allow force termination if recovering from a hung/crashed PS and we confirmed 0 pre-existing user docs.
-    graceful_quit_photoshop(app, &pids, is_error_recovery)?;
-    wait_photoshop_ready(prog_id, Duration::from_secs(45))
+    let [pid] = pids.as_slice() else { return None };
+    verify_version(app, target).ok()?;
+    (current_open_doc_count(app) == Some(0)).then_some(*pid)
+}
+
+fn safe_restart_photoshop(app: ComApp, target: &ResolvedTarget, pid: u32) -> Result<ComApp, String> {
+    graceful_quit_photoshop(app, pid)?;
+    let fresh = ComApp::connect_or_launch(&ResolvedTarget { running_pid: None, ..target.clone() })?;
+    verify_version(&fresh, target)?;
+    Ok(fresh)
 }
 
 pub fn preflight_photoshop(manager: &PhotoshopComDefault) -> Result<ResolvedTarget, String> {
@@ -164,8 +163,22 @@ pub fn export_single_file(
     settings: &ExportSettings,
     sharpen: i32,
 ) -> Result<ExportFileResult, String> {
+    export_with_method(app, app.javascript_method()?, source_path, export_dir, settings, sharpen)
+}
+
+fn export_with_method(
+    app: &ComApp,
+    method: i32,
+    source_path: &Path,
+    export_dir: &Path,
+    settings: &ExportSettings,
+    sharpen: i32,
+) -> Result<ExportFileResult, String> {
     let s = settings.clone().normalize();
+    let request_id = unsafe { windows::Win32::System::Com::CoCreateGuid() }
+        .map_err(|e| format!("无法生成本次导出标识：{e}"))?;
     let payload = ExportPayload {
+        request_id: format!("{:032x}", request_id.to_u128()),
         file_path: source_path.to_string_lossy().replace('\\', "/"),
         export_dir: export_dir.to_string_lossy().replace('\\', "/"),
         srgb: s.srgb,
@@ -191,9 +204,23 @@ pub fn export_single_file(
     };
     let json_arg = serde_json::to_string(&payload).map_err(|e| format!("参数序列化失败：{e}"))?;
     let script = format!("{EXPORT_JSX}({json_arg});");
-    let raw = app.do_javascript(&script)?;
-    serde_json::from_str::<ExportFileResult>(&raw)
-        .map_err(|e| format!("无法解析 Photoshop 返回结果：{e}（原始值：{raw}）"))
+    let raw = app.invoke_javascript(method, &script)?;
+    parse_export_reply(&raw, &payload.request_id)
+}
+
+fn parse_export_reply(raw: &str, expected_id: &str) -> Result<ExportFileResult, String> {
+    #[derive(Deserialize)]
+    struct Reply {
+        request_id: String,
+        #[serde(flatten)]
+        result: ExportFileResult,
+    }
+    let reply: Reply = serde_json::from_str(raw)
+        .map_err(|e| format!("无法解析 Photoshop 返回结果：{e}（原始值：{raw}）"))?;
+    if reply.request_id != expected_id {
+        return Err(format!("Photoshop 返回的标识与本次导出不符，结果未知（原始值：{raw}）"));
+    }
+    Ok(reply.result)
 }
 
 fn ensure_writable_output_dirs(
@@ -268,33 +295,46 @@ pub fn run_batch_export<F>(
     output_dirs: &[PathBuf],
     settings: &ExportSettings,
     zip_jpgs: bool,
+    log: &mut BatchLog,
     mut on_event: F,
 ) where
     F: FnMut(BatchEvent),
 {
-    let target = match preflight_photoshop(manager) {
-        Ok(t) => t,
-        Err(err) => {
-            on_event(BatchEvent::ConnectionError { message: err });
-            return;
-        }
-    };
+    let outcome = run_batch(manager, items, output_dirs, settings, zip_jpgs, log, &mut on_event);
+    log.finish(outcome.as_ref().err().map(String::as_str));
+    on_event(outcome.unwrap_or_else(|message| BatchEvent::ConnectionError { message }));
+}
 
-    if let Err(err) = ensure_writable_output_dirs(items, output_dirs, settings) {
-        on_event(BatchEvent::ConnectionError { message: err });
-        return;
+fn run_batch(
+    manager: &PhotoshopComDefault,
+    items: &[ExportItem],
+    output_dirs: &[PathBuf],
+    settings: &ExportSettings,
+    zip_jpgs: bool,
+    log: &mut BatchLog,
+    on_event: &mut impl FnMut(BatchEvent),
+) -> Result<BatchEvent, String> {
+    log.queue(items, output_dirs, settings);
+    if items.len() != output_dirs.len() {
+        return Err(format!("文件数 {} 与输出目录数 {} 不一致。", items.len(), output_dirs.len()));
     }
-
-    let mut app = match ComApp::connect_or_launch(&target.prog_id) {
-        Ok(a) => a,
-        Err(err) => {
-            on_event(BatchEvent::ConnectionError { message: err });
-            return;
-        }
-    };
-
-    let had_user_docs = current_open_doc_count(&app).unwrap_or(0) > 0;
+    crate::files::check_duplicate_outputs(items, output_dirs)?;
+    log.stage("检查 Photoshop 版本、进程与权限");
+    let target = preflight_photoshop(manager)?;
+    log.line(format!("【目标】{} {} | {} | {} | {}", target.name, target.version,
+        target.prog_id, target.path, log::ps_status()));
+    log.stage("检查输出目录写入权限");
+    ensure_writable_output_dirs(items, output_dirs, settings)?;
+    log.stage(if target.running_pid.is_some() { "连接现有 Photoshop 并校验版本" } else { "通过桌面 Explorer 助手启动 Photoshop 并校验版本" });
+    let mut app = ComApp::connect_or_launch(&target)?;
+    verify_version(&app, &target)?;
+    let initial_count = current_open_doc_count(&app);
+    let allow_restart = restart_enabled(settings, initial_count);
+    let mut recovery = recovery::Recovery::new(settings, initial_count);
+    log.line(format!("【退出后续导】{}", recovery.status()));
     let mem_threshold_mb = memory_restart_threshold_mb();
+    log.line(format!("【连接成功】已打开文档={} 本批允许重启={allow_restart} 内存阈值={mem_threshold_mb}MiB | {}",
+        initial_count.map(|n| n.to_string()).unwrap_or_else(|| "未知".into()), log::ps_status()));
     let restart_every_n = settings.restart_every_n.max(0) as usize;
     let auto_restart_on_issue = settings.auto_restart_on_issue;
 
@@ -313,49 +353,58 @@ pub fn run_batch_export<F>(
     let mut consecutive_slow_files = 0usize;
 
     for (i, (item, out_dir)) in items.iter().zip(output_dirs.iter()).enumerate() {
-        let sharpen = item.sharpen_override.unwrap_or(settings.sharpen);
-        let started_at = Instant::now();
-
-        let mut attempt = export_single_file(&app, &item.source_path, out_dir, settings, sharpen);
-
-        // If a transient write/memory/COM error occurred, safely restart PS and retry this file ONCE.
-        let need_retry = match &attempt {
-            Err(err) => auto_restart_on_issue && is_restartable_ps_error(err),
-            Ok(res) => {
-                !res.ok
-                    && !res.skipped_enlargement
-                    && !res.skipped_boundary
-                    && res.main_type != "not_main"
-                    && auto_restart_on_issue
-                    && is_restartable_ps_error(&res.message)
+        // Resolve the method before marking a file as started. No file has
+        // been sent to PS yet, so recovery here resumes at this exact index.
+        let method = match recovery::prepare(&app)? {
+            recovery::Ready::Method(method) => method,
+            recovery::Ready::Exited(pid) => {
+                drop(app);
+                app = recovery.resume(&target, pid, i + 1, log, on_event)?;
+                total_restarts += 1;
+                since_last_restart = 0;
+                consecutive_slow_files = 0;
+                app.javascript_method()?
             }
         };
+        let sharpen = item.sharpen_override.unwrap_or(settings.sharpen);
+        log.begin(i, item, sharpen);
+        let started_at = Instant::now();
 
-        if need_retry && error_restarts < 3 && !had_user_docs && settings.close_document {
-            let reason = match &attempt {
-                Err(e) => format!("检测到 PS 异常/写出失败（{e}），正在重启续导"),
-                Ok(r) => format!("检测到 PS 写出异常（{}），正在重启续导", r.message),
-            };
+        let mut attempt = export_with_method(&app, method, &item.source_path, out_dir, settings, sharpen);
+
+        // Retry only a confirmed script failure. A missing COM response
+        // cannot establish which files were written.
+        let retry = attempt.as_ref().ok().filter(|res| {
+            allow_restart && auto_restart_on_issue && error_restarts < 3
+                && !res.ok && !res.skipped_enlargement && !res.skipped_boundary
+                && res.main_type != "not_main" && is_restartable_ps_error(&res.message)
+        }).and_then(|res| restart_candidate(&app, &target).map(|pid| (pid, &res.message)));
+
+        if let Some((pid, message)) = retry {
+            let reason = format!("检测到 PS 写出异常（{message}），正在重启续导");
+            log.stage(&reason);
             on_event(BatchEvent::RestartingPs { reason });
             error_restarts += 1;
-            match safe_restart_photoshop(Some(app), &target.prog_id, had_user_docs, true) {
+            match safe_restart_photoshop(app, &target, pid) {
                 Ok(fresh_app) => {
                     app = fresh_app;
+                    log.restarted();
+                    log.stage(format!("重试第 {} 份文件 | {}", i+1, item.source_path.display()));
                     total_restarts += 1;
                     since_last_restart = 0;
                     consecutive_slow_files = 0;
                     attempt = export_single_file(&app, &item.source_path, out_dir, settings, sharpen);
                 }
                 Err(restart_err) => {
-                    on_event(BatchEvent::ConnectionError {
-                        message: format!("自动重启 Photoshop 失败，批次已中止：{restart_err}"),
-                    });
-                    return;
+                    log.result(attempt.as_ref().map_err(String::as_str), started_at.elapsed().as_millis());
+                    log.stage("写出失败后重启 Photoshop");
+                    return Err(format!("自动重启 Photoshop 失败，批次已中止：{restart_err}"));
                 }
             }
         }
 
         let elapsed = started_at.elapsed();
+        log.result(attempt.as_ref().map_err(String::as_str), elapsed.as_millis());
         if elapsed >= Duration::from_secs(75) {
             consecutive_slow_files += 1;
         } else {
@@ -376,7 +425,7 @@ pub fn run_batch_export<F>(
                 on_event(BatchEvent::FileDone { index: i, result: res });
             }
             Err(err) => {
-                unexpected_errors.push(format!("{}\n{}", item.source_path.display(), err));
+                let reason = format!("第 {} 份文件的执行结果未知，未重试。{}\n{}", i + 1, item.source_path.display(), err);
                 on_event(BatchEvent::FileDone {
                     index: i,
                     result: ExportFileResult {
@@ -384,11 +433,21 @@ pub fn run_batch_export<F>(
                         main_type: "error".to_string(),
                         skipped_enlargement: false,
                         skipped_boundary: false,
-                        message: err,
+                        message: reason.clone(),
                         jpg_path: String::new(),
                         tif_path: String::new(),
                     },
                 });
+                unexpected_errors.push(reason);
+                // Invoke was attempted. Never send this item again. Only the
+                // next loop iteration may launch PS, and only if work remains.
+                if i + 1 < items.len() {
+                    if let Err(disconnected) = verify_version(&app, &target) {
+                        log.stage(format!("第 {} 份结果未知，核对 PS 是否已退出 | {disconnected}", i+1));
+                        recovery::confirm_exit(&app, &disconnected)?;
+                    }
+                }
+                continue;
             }
         }
 
@@ -396,7 +455,7 @@ pub fn run_batch_export<F>(
 
         // Proactive safe restart between files (never after the last file, never if user had open docs).
         let has_more = i + 1 < items.len();
-        if has_more && !had_user_docs && settings.close_document {
+        if has_more && allow_restart {
             let ps_mem_mb = photoshop_process_ids()
                 .first()
                 .and_then(|&pid| process_memory_mb(pid))
@@ -414,27 +473,30 @@ pub fn run_batch_export<F>(
                 None
             };
 
-            if let Some(reason) = proactive_reason {
+            if let Some((reason, pid)) = proactive_reason
+                .and_then(|reason| restart_candidate(&app, &target).map(|pid| (reason, pid)))
+            {
+                log.stage(&reason);
                 on_event(BatchEvent::RestartingPs { reason });
-                match safe_restart_photoshop(Some(app), &target.prog_id, had_user_docs, false) {
+                match safe_restart_photoshop(app, &target, pid) {
                     Ok(fresh_app) => {
                         app = fresh_app;
+                        log.restarted();
                         total_restarts += 1;
                         since_last_restart = 0;
                         consecutive_slow_files = 0;
                     }
                     Err(err) => {
+                        log.issue(format!("【重启失败】{err}，尝试重新连接现有实例"));
                         // Reconnect if we failed to quit; don't abort unnecessarily if PS is still usable.
-                        match wait_photoshop_ready(&target.prog_id, Duration::from_secs(15)) {
-                            Ok(reconnected) => {
+                        match ComApp::connect_or_launch(&ResolvedTarget { running_pid: Some(pid), ..target.clone() }) {
+                            Ok(reconnected) if verify_version(&reconnected, &target).is_ok() && current_open_doc_count(&reconnected).is_some() => {
                                 app = reconnected;
+                                log.line("【重新连接成功】继续下一份文件");
                                 since_last_restart = 0;
                             }
-                            Err(_) => {
-                                on_event(BatchEvent::ConnectionError {
-                                    message: format!("安全重启 Photoshop 失败：{err}"),
-                                });
-                                return;
+                            _ => {
+                                return Err(format!("安全重启 Photoshop 失败且无法确认连接：{err}"));
                             }
                         }
                     }
@@ -444,9 +506,11 @@ pub fn run_batch_export<F>(
     }
 
     let zip_path = if zip_jpgs && !settings.permissive {
+        log.stage("打包 JPG");
         match export_jpgs_to_zip(&exported_jpgs) {
             Ok(p) => p,
             Err(err) => {
+                log.issue(format!("【打包失败】{err}"));
                 unexpected_errors.push(format!("压缩 JPG 为 ZIP 失败：{err}"));
                 None
             }
@@ -461,19 +525,19 @@ pub fn run_batch_export<F>(
         None
     };
 
-    on_event(BatchEvent::Finished {
+    Ok(BatchEvent::Finished {
         skipped_enlargement,
         skipped_boundary,
         unexpected_errors,
         restarts: total_restarts,
         zip_path,
         open_dir,
-    });
+    })
 }
 
 pub fn load_embedded_atn(manager: &PhotoshopComDefault) -> Result<(), String> {
     let target = preflight_photoshop(manager)?;
-    let app = ComApp::connect_or_launch(&target.prog_id)?;
+    let app = ComApp::connect_or_launch(&target)?;
     let dir = tempfile::tempdir().map_err(|e| format!("无法创建临时目录：{e}"))?;
     let atn_path = dir.path().join("20230221.atn");
     let mut f = fs::File::create(&atn_path).map_err(|e| format!("无法写入动作文件：{e}"))?;
@@ -488,7 +552,8 @@ pub fn load_embedded_atn(manager: &PhotoshopComDefault) -> Result<(), String> {
 pub fn run_live_smoke_test() -> Result<String, String> {
     let manager = PhotoshopComDefault::default();
     let target = preflight_photoshop(&manager)?;
-    let app = ComApp::connect_or_launch(&target.prog_id)?;
+    let app = ComApp::connect_or_launch(&target)?;
+    verify_version(&app, &target)?;
 
     let prev_id = app
         .do_javascript("app.documents.length ? String(app.activeDocument.id) : '-1'")?
@@ -498,7 +563,7 @@ pub fn run_live_smoke_test() -> Result<String, String> {
         .do_javascript("String(app.documents.length)")?
         .trim()
         .parse()
-        .unwrap_or(0);
+        .map_err(|_| "无法确认测试前打开的文档数")?;
     let orig_units = app.do_javascript("String(Number(app.preferences.rulerUnits))")?;
 
     let dir = tempfile::tempdir().map_err(|e| format!("创建临时目录失败：{e}"))?;
@@ -511,39 +576,66 @@ pub fn run_live_smoke_test() -> Result<String, String> {
         ("full_with_shrink", 4000, 2000, "fill([0,0,4000,2000]);", Some((3000, 1500)), "", true),
         ("small_full", 600, 600, "fill([0,0,600,600]);", None, "enlarge", false),
         ("empty", 2000, 2000, "", None, "boundary", false),
+        ("size_only", 2400, 1600, "fill([300,300,2100,1300]);", Some((2250, 1500)), "", true),
+        ("size_placeholder", 2400, 1600, "fill([300,300,2100,1300]);", Some((2250, 1500)), "", false),
+        ("size_empty_group", 2400, 1600, "fill([300,300,2100,1300]);", Some((2250, 1500)), "", false),
+        ("size_art", 1600, 2400, "fill([300,300,1300,2100]);", Some((1500, 2250)), "", false),
+        ("size_empty", 2000, 2000, "", None, "boundary", false),
+        ("size_hidden", 2000, 2000, "fill([100,100,1900,1900]);", None, "boundary", false),
+        ("size_small", 600, 600, "fill([60,60,540,540]);", None, "enlarge", false),
+        ("mixed", 2400, 1600, "fill([300,300,2100,1300]);", Some((1500, 1500)), "", false),
     ];
 
     let mut passed = 0usize;
     let outcome = (|| -> Result<(), String> {
         for (name, w, h, body, expected_dim, expected_skip, shrink) in &cases {
-            let src = dir.path().join(format!("{name}.psd"));
+            let layered_tif = *name == "size_placeholder";
+            let ext = if layered_tif { "tif" } else { "psd" };
+            let src = dir.path().join(format!("{name}.{ext}"));
             let out = dir.path().join(name);
             fs::create_dir_all(out.join("TIFF")).map_err(|e| e.to_string())?;
 
             let src_js = serde_json::to_string(&src.to_string_lossy().replace('\\', "/")).unwrap();
             let create_js = format!(
                 r#"(function(){{
-                    var u=app.preferences.rulerUnits;
+                    var u=app.preferences.rulerUnits,doc=null;
                     try{{
                         app.preferences.rulerUnits=Units.PIXELS;
-                        var doc=app.documents.add({w},{h},72,"__smoke__","RGB"=="RGB"?NewDocumentMode.RGB:NewDocumentMode.RGB,DocumentFill.TRANSPARENT);
+                        var bg={layered_tif} || "{name}"=="mixed" || "{name}"=="size_hidden";
+                        doc=app.documents.add({w},{h},72,"__smoke__",NewDocumentMode.RGB,bg?DocumentFill.WHITE:DocumentFill.TRANSPARENT);
+                        if(bg) doc.artLayers.add();
                         doc.activeLayer.name="MAIN";
                         var color=new SolidColor();color.rgb.red=80;color.rgb.green=120;color.rgb.blue=160;
                         function fill(r){{doc.selection.select([[r[0],r[1]],[r[2],r[1]],[r[2],r[3]],[r[0],r[3]]]);doc.selection.fill(color);doc.selection.deselect();}}
                         {body}
-                        var subj=doc.activeLayer;var grp=doc.layerSets.add();grp.name="MAIN";
-                        subj.name="product";subj.move(grp,ElementPlacement.INSIDE);
-                        var opt=new PhotoshopSaveOptions();opt.layers=true;
+                        var test="{name}", subj=doc.activeLayer;
+                        if(test=="size_art") subj.name="SIZE";
+                        else {{
+                            var grp=doc.layerSets.add();grp.name=test.indexOf("size_")==0?"SIZE":"MAIN";
+                            subj.name="product";subj.move(grp,ElementPlacement.INSIDE);
+                            if(test=="size_hidden") subj.visible=false;
+                            if(test=="size_placeholder"||test=="size_empty_group") {{
+                                var placeholder=doc.layerSets.add();placeholder.name="MAIN";
+                                if(test=="size_placeholder") placeholder.artLayers.add();
+                            }}
+                            if(test=="mixed") {{
+                                var hidden=grp.artLayers.add();fill([0,0,{w},{h}]);hidden.visible=false;hidden.allLocked=true;
+                                var size=doc.layerSets.add();size.name="SIZE";size.artLayers.add().name="label";
+                                fill([0,0,100,100]);fill([2300,1500,2400,1600]);
+                            }}
+                        }}
+                        var opt={layered_tif}?new TiffSaveOptions():new PhotoshopSaveOptions();opt.layers=true;
                         doc.saveAs(new File({src_js}),opt,true);
-                        doc.close(SaveOptions.DONOTSAVECHANGES);
                         return "ok";
-                    }}finally{{app.preferences.rulerUnits=u;}}
+                    }}finally{{try{{if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);}}finally{{app.preferences.rulerUnits=u;}}}}
                 }}())"#
             );
             app.do_javascript(&create_js)?;
 
             let mut settings = ExportSettings::default();
             settings.shrink_source = *shrink;
+            settings.permissive = *name == "size_only";
+            settings.compress = *name != "size_art";
             let res = export_single_file(&app, &src, &out, &settings, 0)?;
 
             let jpg = out.join(format!("{name}.jpg"));
@@ -553,13 +645,27 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                 if !res.ok {
                     return Err(format!("case {name} expected ok, got: {:?}", res));
                 }
+                if name.starts_with("size_") && res.main_type != "size_only" {
+                    return Err(format!("case {name} did not use SIZE-only export"));
+                }
                 for p in [&jpg, &tif] {
                     if !p.is_file() {
                         return Err(format!("case {name} missing output {}", p.display()));
                     }
                     let p_js = serde_json::to_string(&p.to_string_lossy().replace('\\', "/")).unwrap();
+                    let check_size = p == &tif && (name.starts_with("size_") || *name == "mixed");
+                    let size_art = *name == "size_art";
                     let dim_raw = app.do_javascript(&format!(
-                        r#"(function(){{var u=app.preferences.rulerUnits,d=null;try{{app.preferences.rulerUnits=Units.PIXELS;d=app.open(new File({p_js}));return d.width.as("px")+","+d.height.as("px");}}finally{{if(d)d.close(SaveOptions.DONOTSAVECHANGES);app.preferences.rulerUnits=u;}}}}())"#
+                        r#"(function(){{var u=app.preferences.rulerUnits,d=null;try{{
+                            app.preferences.rulerUnits=Units.PIXELS;d=app.open(new File({p_js}));
+                            if({check_size}){{
+                                var s={size_art}?d.artLayers.getByName("SIZE"):d.layerSets.getByName("SIZE");
+                                var child={size_art}?s:s.artLayers[0];
+                                if(!s.visible || !child.visible || child.kind!=LayerKind.NORMAL) return "SIZE changed";
+                            }}
+                            if(d.histogram[255]==d.width.as("px")*d.height.as("px")) return "blank image";
+                            return d.width.as("px")+","+d.height.as("px");
+                        }}finally{{if(d)d.close(SaveOptions.DONOTSAVECHANGES);app.preferences.rulerUnits=u;}}}}())"#
                     ))?;
                     let parts: Vec<i32> = dim_raw
                         .trim()
@@ -575,7 +681,8 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                     return Err(format!("case {name} expected enlargement skip, got: {:?}", res));
                 }
             } else if *expected_skip == "boundary" {
-                if res.ok || !res.skipped_boundary || jpg.exists() || tif.exists() {
+                if res.ok || !res.skipped_boundary || !res.message.contains("没有画布内的有效可见内容")
+                    || jpg.exists() || tif.exists() {
                     return Err(format!("case {name} expected boundary skip, got: {:?}", res));
                 }
             }
@@ -619,9 +726,77 @@ pub fn run_live_smoke_test() -> Result<String, String> {
 }
 
 #[cfg(test)]
+mod stress;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn previous_file_reply_is_never_counted_as_current_success() {
+        let raw = r#"{"request_id":"first","ok":true,"main_type":"main_set","skipped_enlargement":false,"skipped_boundary":false,"message":"","jpg_path":"first.jpg","tif_path":""}"#;
+        assert!(parse_export_reply(raw, "first").unwrap().ok);
+        assert!(parse_export_reply(raw, "second").unwrap_err().contains("标识"));
+        assert!(parse_export_reply("{}", "second").is_err());
+    }
+
+    #[test]
+    #[ignore = "requires a running Photoshop with no open documents"]
+    fn live_size_batch_crosses_old_restart_interval() {
+        let manager = PhotoshopComDefault::default();
+        let target = preflight_photoshop(&manager).unwrap();
+        let app = ComApp::attach_only(&target.prog_id).unwrap();
+        assert!(restart_candidate(&app, &target).is_some());
+        let pids = photoshop_process_ids();
+        let dir = TempDir::new().unwrap();
+        let seed = dir.path().join("seed.psd");
+        let path = serde_json::to_string(&seed.to_string_lossy().replace('\\', "/")).unwrap();
+        app.do_javascript(&format!(r#"(function(){{
+            var d=app.documents.add(UnitValue(96,"px"),UnitValue(64,"px"),72,"__size_batch__",
+                NewDocumentMode.RGB,DocumentFill.TRANSPARENT);
+            try {{
+                d.activeLayer.name="SIZE";
+                var color=new SolidColor();color.rgb.red=80;color.rgb.green=120;color.rgb.blue=160;
+                d.selection.selectAll();d.selection.fill(color);d.selection.deselect();
+                var opt=new PhotoshopSaveOptions();opt.layers=true;
+                d.saveAs(new File({path}),opt,true);
+                return "ok";
+            }} finally {{ d.close(SaveOptions.DONOTSAVECHANGES); }}
+        }}())"#)).unwrap();
+        let out = dir.path().join("out");
+        let items: Vec<_> = (0..26).map(|n| {
+            let path = dir.path().join(format!("size_{n}.psd"));
+            fs::copy(&seed, &path).unwrap();
+            ExportItem::new(path, out.clone())
+        }).collect();
+        let settings = ExportSettings {
+            resize_mode: "scale".into(),
+            scale_percent: 50.0,
+            open_folder: false,
+            tiff: false,
+            ..ExportSettings::default()
+        };
+        let mut done = 0;
+        let mut finished = false;
+        let mut log = BatchLog::new(dir.path(), items.len());
+        run_batch_export(&manager, &items, &vec![out.clone(); items.len()], &settings, false, &mut log, |event| {
+            match event {
+                BatchEvent::Started { total, .. } => assert_eq!(total, items.len()),
+                BatchEvent::FileDone { index, result } => {
+                    assert_eq!(index, done);
+                    assert!(result.ok && result.main_type == "size_only", "{result:?}");
+                    assert!(out.join(format!("size_{index}.jpg")).is_file());
+                    done += 1;
+                }
+                BatchEvent::Finished { restarts: 0, .. } => finished = true,
+                unexpected => panic!("{unexpected:?}"),
+            }
+        });
+        assert!(finished && done == items.len());
+        assert_eq!(pids, photoshop_process_ids());
+        assert_eq!(current_open_doc_count(&app), Some(0));
+    }
 
     #[test]
     fn write_preflight_skips_tiff_dir_when_disabled_and_rejects_readonly_target() {
@@ -651,6 +826,18 @@ mod tests {
         let mut perms = fs::metadata(&existing_jpg).unwrap().permissions();
         perms.set_readonly(false);
         fs::set_permissions(&existing_jpg, perms).unwrap();
+    }
+
+    #[test]
+    fn restart_needs_permission_and_a_confirmed_empty_session() {
+        let mut settings = ExportSettings::default();
+        assert!(!restart_enabled(&settings, Some(0)));
+        settings.allow_ps_restart = true;
+        assert!(restart_enabled(&settings, Some(0)));
+        assert!(!restart_enabled(&settings, Some(1)));
+        assert!(!restart_enabled(&settings, None));
+        settings.close_document = false;
+        assert!(!restart_enabled(&settings, Some(0)));
     }
 
     #[test]

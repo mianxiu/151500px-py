@@ -54,7 +54,7 @@ pub struct ResolvedTarget {
     pub name: String,
     pub version: String,
     pub path: String,
-    pub running: bool,
+    pub running_pid: Option<u32>,
     pub differs_from_default: bool,
     pub default_label: Option<String>,
 }
@@ -308,7 +308,7 @@ pub fn resolve_target_from_snapshot(
                 name: inst.name.clone(),
                 version: inst.version.clone(),
                 path: inst.path.clone(),
-                running: true,
+                running_pid: Some(inst.pid),
                 differs_from_default: differs,
                 default_label: default_item.map(|d| format_label(&d.name, &d.version)),
             });
@@ -327,7 +327,7 @@ pub fn resolve_target_from_snapshot(
                             name: inst.name.clone(),
                             version: inst.version.clone(),
                             path: inst.path.clone(),
-                            running: true,
+                            running_pid: Some(inst.pid),
                             differs_from_default: false,
                             default_label: Some(format_label(&def.name, &def.version)),
                         });
@@ -353,7 +353,7 @@ pub fn resolve_target_from_snapshot(
                 name: def.name.clone(),
                 version: def.version.clone(),
                 path: def.path.clone(),
-                running: false,
+                running_pid: None,
                 differs_from_default: false,
                 default_label: Some(format_label(&def.name, &def.version)),
             });
@@ -368,7 +368,7 @@ pub fn resolve_target_from_snapshot(
             name: chosen.name.clone(),
             version: chosen.version.clone(),
             path: chosen.path.clone(),
-            running: false,
+            running_pid: None,
             differs_from_default: false,
             default_label: default_item.map(|d| format_label(&d.name, &d.version)),
         });
@@ -445,14 +445,16 @@ impl PhotoshopComDefault {
 
 #[cfg(windows)]
 pub use win_impl::{
+    desktop::launch_worker,
     graceful_quit_photoshop, is_current_process_elevated, memory_restart_threshold_mb,
     open_folder_in_explorer, photoshop_process_ids, process_memory_mb, relaunch_elevated,
-    running_photoshop_instances, test_connection, wait_photoshop_ready, ComApp,
+    running_photoshop_instances, test_connection, ComApp,
     SingleInstanceGuard,
 };
 
 #[cfg(windows)]
 mod win_impl {
+    pub mod desktop;
     use super::*;
     use std::ffi::OsStr;
     use std::mem::size_of;
@@ -491,8 +493,8 @@ mod win_impl {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows::Win32::System::Threading::{
         CreateMutexW, GetCurrentProcessId, OpenProcess, OpenProcessToken,
-        QueryFullProcessImageNameW, TerminateProcess, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::System::Variant::VariantClear;
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -1338,92 +1340,22 @@ mod win_impl {
         8192
     }
 
-    pub fn graceful_quit_photoshop(
-        app: Option<ComApp>,
-        expected_pids: &[u32],
-        allow_force_kill_hung: bool,
-    ) -> Result<(), String> {
-        // Ask Photoshop to exit cleanly via Action Manager ("quit") when COM is responsive.
-        if let Some(com) = app {
-            let _ = com.do_javascript(
-                "try { executeAction(charIDToTypeID('quit'), undefined, DialogModes.NO); } catch(e) {}",
-            );
-            drop(com);
-        }
-
-        let target_set: std::collections::HashSet<u32> = expected_pids.iter().copied().collect();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    pub fn graceful_quit_photoshop(app: ComApp, expected_pid: u32) -> Result<(), String> {
+        // Recheck inside the same Photoshop call as quit. Never close documents
+        // or force-kill a process to make a restart possible.
+        let _ = app.do_javascript(
+            "if (app.documents.length === 0) executeAction(charIDToTypeID('quit'), undefined, DialogModes.NO);",
+        );
+        drop(app);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while std::time::Instant::now() < deadline {
-            let alive = photoshop_process_ids();
-            let still_running = if target_set.is_empty() {
-                !alive.is_empty()
-            } else {
-                alive.iter().any(|p| target_set.contains(p))
-            };
-            if !still_running {
+            if !photoshop_process_ids().contains(&expected_pid) {
                 std::thread::sleep(std::time::Duration::from_millis(600));
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
-
-        if allow_force_kill_hung {
-            let alive = photoshop_process_ids();
-            for pid in alive {
-                if !target_set.is_empty() && !target_set.contains(&pid) {
-                    continue;
-                }
-                if let Ok(handle) = unsafe { OpenProcess(PROCESS_TERMINATE, false, pid) } {
-                    let _ = unsafe { TerminateProcess(handle, 1) };
-                    unsafe {
-                        let _ = CloseHandle(handle);
-                    }
-                }
-            }
-            let kill_deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
-            while std::time::Instant::now() < kill_deadline {
-                let alive = photoshop_process_ids();
-                let still_running = if target_set.is_empty() {
-                    !alive.is_empty()
-                } else {
-                    alive.iter().any(|p| target_set.contains(p))
-                };
-                if !still_running {
-                    std::thread::sleep(std::time::Duration::from_millis(800));
-                    return Ok(());
-                }
-                std::thread::sleep(std::time::Duration::from_millis(250));
-            }
-        }
-
         Err("等待 Photoshop 退出超时，未强行中断（可能存在未保存弹窗）。".to_string())
-    }
-
-    pub fn wait_photoshop_ready(prog_id: &str, timeout: std::time::Duration) -> Result<ComApp, String> {
-        let deadline = std::time::Instant::now() + timeout;
-        let mut last_err = String::new();
-        let mut launched = false;
-        while std::time::Instant::now() < deadline {
-            let attempt = if !launched {
-                launched = true;
-                ComApp::connect_or_launch(prog_id)
-            } else {
-                ComApp::attach_only(prog_id).or_else(|_| ComApp::connect_or_launch(prog_id))
-            };
-            match attempt {
-                Ok(app) => {
-                    if app.do_javascript("String(app.documents.length)").is_ok() {
-                        return Ok(app);
-                    }
-                    last_err = "Photoshop 仍在初始化".to_string();
-                }
-                Err(err) => {
-                    last_err = err;
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(700));
-        }
-        Err(format!("重新启动 Photoshop 超时（{}）：{last_err}", prog_id))
     }
 
     pub fn relaunch_elevated() -> Result<(), String> {
@@ -1463,6 +1395,7 @@ mod win_impl {
     pub struct SafeComApp {
         // Declared FIRST so it is dropped BEFORE `_co`!
         dispatch: IDispatch,
+        process: Option<desktop::ProcessWatch>,
         _co: CoInitGuard,
     }
 
@@ -1490,24 +1423,31 @@ mod win_impl {
             let unk = unk.ok_or_else(|| format!("未获取到运行中的 {prog_id} 实例"))?;
             let dispatch: IDispatch = windows::core::Interface::cast(&unk)
                 .map_err(|e| format!("获取 IDispatch 失败：{e}"))?;
-            Ok(Self { dispatch, _co: co })
+            Ok(Self { dispatch, process: None, _co: co })
         }
 
-        pub fn connect_or_launch(prog_id: &str) -> Result<Self, String> {
+        // A signalled handle proves that this exact process exited, even if
+        // Windows has already reused its PID. A COM error alone does not.
+        pub fn exited_pid(&self, wait_ms: u32) -> Result<Option<u32>, String> {
+            self.process.as_ref().ok_or("缺少原 PS 进程凭据，无法确认退出")?.exited_pid(wait_ms)
+        }
+
+        pub fn connect_or_launch(target: &ResolvedTarget) -> Result<Self, String> {
+            desktop::connect(target)
+        }
+
+        // Only the single-use worker launched by the interactive desktop may activate PS.
+        fn activate_in_worker(prog_id: &str) -> Result<Self, String> {
             let co = Self::init_com()?;
             let wide = to_wide(prog_id);
             let clsid = unsafe { CLSIDFromProgID(PCWSTR(wide.as_ptr())) }
                 .map_err(|e| format!("无法解析 {prog_id}：{e}"))?;
-            let mut unk = None;
-            let dispatch: IDispatch = if unsafe { GetActiveObject(&clsid, None, &mut unk) }.is_ok() {
-                let unk = unk.ok_or_else(|| format!("未获取到运行中的 {prog_id} 实例"))?;
-                windows::core::Interface::cast(&unk)
-                    .map_err(|e| format!("获取 IDispatch 失败：{e}"))?
-            } else {
-                unsafe { CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER) }
-                    .map_err(|e| format!("启动或连接 {prog_id} 失败：{e}"))?
-            };
-            Ok(Self { dispatch, _co: co })
+            if !photoshop_process_ids().is_empty() {
+                return Self::attach_only(prog_id);
+            }
+            let dispatch = unsafe { CoCreateInstance(&clsid, None, CLSCTX_LOCAL_SERVER) }
+                .map_err(|e| format!("桌面助手启动 {prog_id} 失败：{e}"))?;
+            Ok(Self { dispatch, process: None, _co: co })
         }
 
         fn dispid(&self, name: &str) -> Result<i32, String> {
@@ -1559,7 +1499,14 @@ mod win_impl {
         }
 
         pub fn do_javascript(&self, script: &str) -> Result<String, String> {
-            let id = self.dispid("DoJavaScript")?;
+            self.invoke_javascript(self.javascript_method()?, script)
+        }
+
+        pub fn javascript_method(&self) -> Result<i32, String> {
+            self.dispid("DoJavaScript")
+        }
+
+        pub fn invoke_javascript(&self, id: i32, script: &str) -> Result<String, String> {
             let mut arg = VARIANT::from(BSTR::from(script));
             let mut params = DISPPARAMS {
                 rgvarg: &mut arg,
@@ -1591,7 +1538,7 @@ mod win_impl {
                     let _ = VariantClear(&mut result);
                 }
                 if !desc.trim().is_empty() {
-                    return Err(format!("Photoshop 脚本执行失败：{}", desc.trim()));
+                    return Err(format!("Photoshop 脚本执行失败（0x{:08X}）：{}", err.code().0 as u32, desc.trim()));
                 }
                 return Err(format!("Photoshop 脚本执行失败：{err}"));
             }
@@ -1682,7 +1629,7 @@ mod win_impl {
             }
         };
 
-        if !target.running {
+        if target.running_pid.is_none() {
             return ConnectionReport {
                 ok: true,
                 connected: false,
@@ -1819,10 +1766,10 @@ mod tests {
         let target = resolve_target_from_snapshot(&st, &running, true).unwrap();
         assert_eq!(target.prog_id, "Photoshop.Application.190");
         assert!(target.differs_from_default);
-        assert!(target.running);
+        assert_eq!(target.running_pid, Some(99));
 
         let fallback = resolve_target_from_snapshot(&st, &[], true).unwrap();
         assert_eq!(fallback.prog_id, "Photoshop.Application.170");
-        assert!(!fallback.running);
+        assert_eq!(fallback.running_pid, None);
     }
 }

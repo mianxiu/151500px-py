@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "com.151500px.export.helper",
   "name": "1500PX 导出助手",
-  "version": "0.5.2",
+  "version": "0.5.6",
   "main": "index.html",
   "host": {
     "app": "PS",
