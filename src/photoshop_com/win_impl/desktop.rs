@@ -12,6 +12,8 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
+mod compatibility;
+
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -194,7 +196,8 @@ fn start_once(target: &ResolvedTarget) -> Result<(), String> {
     // Rust's test harness does not expose the normal launch-worker CLI.
     #[cfg(test)]
     let app = {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("output/1500px-export.exe");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("dist/1500px-export 产品图导出插件.exe");
         if std::env::var("STRESS_EXIT_AFTER_13").as_deref() != Ok("yes")
             || exe_version(&path) != VERSION
         {

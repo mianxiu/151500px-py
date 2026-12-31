@@ -1,6 +1,6 @@
 # 151500PX-Export
 
-面向 Windows Photoshop 的批量导出工具，现已迁移为**纯 Rust 单文件 EXE**（`egui` + `windows-rs` + 统一内嵌 ExtendScript），无 Python 运行时与 Qt DLL 依赖，拷贝单个 `1500px-export.exe`（约 4.5 MB）即可运行。
+面向 Windows Photoshop 的批量导出工具，现已迁移为**纯 Rust 单文件 EXE**（`egui` + `windows-rs` + 统一内嵌 ExtendScript），无 Python 运行时与 Qt DLL 依赖，拷贝单个 `1500px-export 产品图导出插件.exe`（约 4.5 MB）即可运行。
 
 > 旧版 Python + PySide6 源码与辅助程序已归档至 `legacy/` 目录。
 
@@ -10,9 +10,17 @@ PS 已运行时，导出工具会核对进程、安装路径和版本，再连�
 
 同一启动请求只能执行一次。启动结果未知时，程序会提示并停止重复启动。
 
+### 自动关闭与原稿保护
+
+拖入单个文件和选择整个文件夹都走同一套导出流程。程序先创建未关联源路径的分层副本，关闭本次打开的源文档并核对文档 ID，然后在副本中裁剪、缩放和保存 JPG、TIFF。已在 Photoshop 中打开的源文件会跳过，原有文档保持打开。
+
+右上角齿轮里的 **导出后自动关闭处理副本** 默认开启。每份文件完成后立即关闭副本，再处理下一份。取消勾选只保留成功导出的处理副本。若无法确认文档已关闭，程序会停止批次，保留日志中已写出的路径，不重试该文件。
+
+分层 TIFF 以副本方式保存。对于嵌套图层组可能在低于 Photoshop CS6 的版本中改变外观的提示，程序只在当前导出期间，核对目标进程、副本编号、提示全文和“确定”按钮后自动确认。支持已识别的简体中文和英文提示，不勾选“不再显示”，不更改手动保存 PSD 或 PSB 的兼容性偏好。其他提示仍由用户处理。
+
 ### 批量导出期间 PS 退出
 
-右上角齿轮里的 **PS 退出后自动启动并续导** 默认开启。它不会关闭正在运行的 PS。仅当批次开始时没有打开文档，且勾选了自动关闭本次导出的文档时生效。手动退出 PS 也可能触发续导，需要手动关掉 PS 时可提前取消勾选。
+右上角齿轮里的 **PS 退出后自动启动并续导** 默认开启。它不会关闭正在运行的 PS。仅当批次开始时没有打开文档，且勾选了自动关闭处理副本时生效。手动退出 PS 也可能触发续导，需要手动关掉 PS 时可提前取消勾选。
 
 - 两份文件之间退出时，程序重新启动原版本，从第一份未开始的文件继续。已完成的文件不会重做。
 - 如果 PS 已收到脚本但没有返回可靠结果，该文件会在界面和日志中标为结果未知。程序继续下一份，不自动重发这份文件。请核对该文件的 JPG 和 TIFF。
@@ -34,25 +42,47 @@ PS 已运行时，导出工具会核对进程、安装路径和版本，再连�
 
 前置环境：Windows 10/11 x64、MSVC Build Tools、Rust（`stable-x86_64-pc-windows-msvc`）。
 
+发布时在项目根目录运行 `.\dist.ps1`。脚本编译并校验发布版，生成 `dist\1500px-export 产品图导出插件.exe` 和同名的 `.exe.sha256` 校验文件。
+
 ```powershell
 # 运行单元测试（不连接 Photoshop）
 cargo test
 
-# 编译发布版单文件 EXE（输出至 target\release\1500px-export.exe）
-cargo build --release
+# 可选，用 Node.js 模拟文档关闭失败和部分写出（不连接 Photoshop）
+node --test tests/export-lifecycle.cjs
+
+# 打包发布版
+.\dist.ps1
+$exe = '.\dist\1500px-export 产品图导出插件.exe'
 
 # 命令行只读检查 Photoshop COM 默认版本与连通性
-target\release\1500px-export.exe --com-status
+& $exe --com-status
 
 # 连接目标 Photoshop，未运行时通过桌面助手启动
-target\release\1500px-export.exe --start-photoshop
+& $exe --start-photoshop
 
 # 在真实 Photoshop 中执行临时文档边界与 JPG/TIFF 导出冒烟验证（不修改现有文档）
-target\release\1500px-export.exe --smoke-test
+& $exe --smoke-test
 
 # 在已启动且没有打开文档的 Photoshop 中连续导出 26 份临时 SIZE，验证默认不重启
 cargo test live_size_batch_crosses_old_restart_interval -- --ignored
 ```
+
+### 跨版本分层文件导出测试
+
+在独立测试目录准备两个**分层副本**。将带顶层 `MAIN` 组的文件命名为 `MAIN.psd`，将只有顶层 `SIZE` 组的文件命名为 `SIZE.psb`。两份文件都应有可见图像细节，原图尺寸足以导出短边 1500 像素。请为每个版本单独启动 Photoshop，保持只有一个实例且没有打开文档。
+
+```powershell
+$psInstances = @(Get-Process -Name Photoshop -ErrorAction SilentlyContinue)
+if ($psInstances.Count -ne 1) { throw "请确认只有一个目标 Photoshop 实例" }
+$env:STRESS_PS_PID = $psInstances[0].Id
+$env:STRESS_INPUT = (Resolve-Path -LiteralPath '.\分层样本').Path
+$env:STRESS_REPORT = Join-Path $PWD ('.runtime\layered-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path .runtime -Force | Out-Null
+cargo test --locked live_layered_batch -- --ignored --nocapture
+```
+
+测试使用默认导出设置，关闭自动续导和打开文件夹。每次运行都在新目录保留两组 JPG 和 TIFF，核对批次回执，再用 Photoshop 重新打开四张图检查尺寸、画面是否为纯色、TIFF 分层和 SIZE 组可见性。还会在另一份文档已打开时按单文件拖入的流程导出 PSB，检查自动关闭、已打开文件保护、文档历史和偏好设置。
 
 ### 154 份混合文件连续导出测试
 
@@ -88,7 +118,7 @@ cargo test --locked live_mixed_stress -- --ignored --nocapture
   - 默认只关闭本次打开的导出文档。源文件已在 PS 中打开时跳过，其他文档仍打开时不清理全局缓存。
   - **主动重启 PS 默认关闭**，和退出后续导分开设置。启用后，可按间隔（预设 25，0 关闭定期重启）、内存占用、连续慢文件或明确的写出失败触发正常退出。批次开始和重启前都必须确认没有打开的文档。不会强制结束 PS，也不会重发结果未知的导出请求。
 - **内置独立 UXP 动作面板（PS 23.3+）**：
-  - 完整内嵌在单个 `1500px-export.exe` 中，无需 `.ccx`、完全独立于 `151500px-menu`；在「选项」中点击「一键安装 PS 面板 (UXP)」（需先关闭 PS）即可安装并安全登记到 `PS.json`（只增删改自身条目，不动其他插件）。
+  - 完整内嵌在发布版 EXE 中，无需 `.ccx`、完全独立于 `151500px-menu`；在「选项」中点击「一键安装 PS 面板 (UXP)」（需先关闭 PS）即可安装并安全登记到 `PS.json`（只增删改自身条目，不动其他插件）。
   - 在 Photoshop「增效工具 → 1500PX 导出助手」中提供实时文档导出体检灯（`MAIN` / `SIZE` / `MIAN-DONTMERGE`）及 4 个支持**一次 `Ctrl+Z` 撤销**的智能按钮（一键初始化 MAIN 组、选中设为 MAIN、选中设为/新建 SIZE 组、切换不压缩标记）。老版本 PS 仍保留顶部「导入动作 `.atn`」。
 - **导出规则与边界检查**：
   - 顶层 `SIZE` 组或图层可独立导出，兼容旧稿里的空 `MAIN` 占位组。传统模式按原画布比例缩放至短边为目标尺寸，忽略主体预缩小和内边距。SIZE 不参与压缩或锐化，TIFF 保留其图层结构。若 SIZE 也没有画布内可见内容则跳过。

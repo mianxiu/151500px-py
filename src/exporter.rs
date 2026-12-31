@@ -166,6 +166,12 @@ pub fn export_single_file(
     export_with_method(app, app.javascript_method()?, source_path, export_dir, settings, sharpen)
 }
 
+fn export_request_id() -> Result<String, String> {
+    unsafe { windows::Win32::System::Com::CoCreateGuid() }
+        .map(|id| format!("{:032x}", id.to_u128()))
+        .map_err(|e| format!("无法生成本次导出标识：{e}"))
+}
+
 fn export_with_method(
     app: &ComApp,
     method: i32,
@@ -175,10 +181,8 @@ fn export_with_method(
     sharpen: i32,
 ) -> Result<ExportFileResult, String> {
     let s = settings.clone().normalize();
-    let request_id = unsafe { windows::Win32::System::Com::CoCreateGuid() }
-        .map_err(|e| format!("无法生成本次导出标识：{e}"))?;
     let payload = ExportPayload {
-        request_id: format!("{:032x}", request_id.to_u128()),
+        request_id: export_request_id()?,
         file_path: source_path.to_string_lossy().replace('\\', "/"),
         export_dir: export_dir.to_string_lossy().replace('\\', "/"),
         srgb: s.srgb,
@@ -204,7 +208,7 @@ fn export_with_method(
     };
     let json_arg = serde_json::to_string(&payload).map_err(|e| format!("参数序列化失败：{e}"))?;
     let script = format!("{EXPORT_JSX}({json_arg});");
-    let raw = app.invoke_javascript(method, &script)?;
+    let raw = app.invoke_export(method, &script, &payload.request_id)?;
     parse_export_reply(&raw, &payload.request_id)
 }
 
@@ -377,7 +381,8 @@ fn run_batch(
         let retry = attempt.as_ref().ok().filter(|res| {
             allow_restart && auto_restart_on_issue && error_restarts < 3
                 && !res.ok && !res.skipped_enlargement && !res.skipped_boundary
-                && res.main_type != "not_main" && is_restartable_ps_error(&res.message)
+                && !matches!(res.main_type.as_str(), "not_main" | "close_error")
+                && is_restartable_ps_error(&res.message)
         }).and_then(|res| restart_candidate(&app, &target).map(|pid| (pid, &res.message)));
 
         if let Some((pid, message)) = retry {
@@ -412,6 +417,14 @@ fn run_batch(
         }
 
         match attempt {
+            Ok(res) if res.main_type == "close_error" => {
+                let reason = format!(
+                    "第 {} 份文件未能确认自动关闭，已停止导出，未重试。请核对 PS 中留存的文档和已写出的文件。\n{}\n{}",
+                    i + 1, item.source_path.display(), res.message
+                );
+                on_event(BatchEvent::FileDone { index: i, result: res });
+                return Err(reason);
+            }
             Ok(res) => {
                 if res.skipped_enlargement {
                     skipped_enlargement.push(format!("{}\n{}", item.source_path.display(), res.message));
@@ -596,13 +609,16 @@ pub fn run_live_smoke_test() -> Result<String, String> {
             fs::create_dir_all(out.join("TIFF")).map_err(|e| e.to_string())?;
 
             let src_js = serde_json::to_string(&src.to_string_lossy().replace('\\', "/")).unwrap();
+            let seed_id = export_request_id()?;
             let create_js = format!(
                 r#"(function(){{
-                    var u=app.preferences.rulerUnits,doc=null;
+                    var u=app.preferences.rulerUnits,dialogs=app.displayDialogs,doc=null;
                     try{{
+                        app.displayDialogs=DialogModes.NO;
                         app.preferences.rulerUnits=Units.PIXELS;
                         var bg={layered_tif} || "{name}"=="mixed" || "{name}"=="size_hidden";
-                        doc=app.documents.add({w},{h},72,"__smoke__",NewDocumentMode.RGB,bg?DocumentFill.WHITE:DocumentFill.TRANSPARENT);
+                        var ppi="{name}"=="full_landscape"?300:72;
+                        doc=app.documents.add({w},{h},ppi,"__1500px_export_{seed_id}__",NewDocumentMode.RGB,bg?DocumentFill.WHITE:DocumentFill.TRANSPARENT);
                         if(bg) doc.artLayers.add();
                         doc.activeLayer.name="MAIN";
                         var color=new SolidColor();color.rgb.red=80;color.rgb.green=120;color.rgb.blue=160;
@@ -613,6 +629,14 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                         else {{
                             var grp=doc.layerSets.add();grp.name=test.indexOf("size_")==0?"SIZE":"MAIN";
                             subj.name="product";subj.move(grp,ElementPlacement.INSIDE);
+                            if(test=="size_only") {{
+                                var parent=grp;
+                                for(var level=1;level<=7;level++) {{
+                                    parent=parent.layerSets.add();parent.name="level"+level;
+                                }}
+                                parent.artLayers.add().name="nested";
+                                fill([150,150,250,250]);
+                            }}
                             if(test=="size_hidden") subj.visible=false;
                             if(test=="size_placeholder"||test=="size_empty_group") {{
                                 var placeholder=doc.layerSets.add();placeholder.name="MAIN";
@@ -625,18 +649,22 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                             }}
                         }}
                         var opt={layered_tif}?new TiffSaveOptions():new PhotoshopSaveOptions();opt.layers=true;
+                        if(!{layered_tif}) opt.maximizeCompatibility=true;
                         doc.saveAs(new File({src_js}),opt,true);
                         return "ok";
-                    }}finally{{try{{if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);}}finally{{app.preferences.rulerUnits=u;}}}}
+                    }}finally{{try{{if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);}}finally{{app.preferences.rulerUnits=u;app.displayDialogs=dialogs;}}}}
                 }}())"#
             );
-            app.do_javascript(&create_js)?;
+            app.invoke_export(app.javascript_method()?, &create_js, &seed_id)?;
 
             let mut settings = ExportSettings::default();
             settings.shrink_source = *shrink;
             settings.permissive = *name == "size_only";
             settings.compress = *name != "size_art";
             let res = export_single_file(&app, &src, &out, &settings, 0)?;
+            if current_open_doc_count(&app) != Some(initial_count) {
+                return Err(format!("case {name} 未恢复导出前文档数量：{res:?}"));
+            }
 
             let jpg = out.join(format!("{name}.jpg"));
             let tif = out.join("TIFF").join(format!("{name}.tif"));
@@ -662,6 +690,10 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                                 var s={size_art}?d.artLayers.getByName("SIZE"):d.layerSets.getByName("SIZE");
                                 var child={size_art}?s:s.artLayers[0];
                                 if(!s.visible || !child.visible || child.kind!=LayerKind.NORMAL) return "SIZE changed";
+                                if("{name}"==="size_only"){{
+                                    for(var level=1;level<=7;level++) s=s.layerSets.getByName("level"+level);
+                                    if(!s.artLayers.getByName("nested").visible) return "nested layers changed";
+                                }}
                             }}
                             if(d.histogram[255]==d.width.as("px")*d.height.as("px")) return "blank image";
                             return d.width.as("px")+","+d.height.as("px");
@@ -684,6 +716,27 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                 if res.ok || !res.skipped_boundary || !res.message.contains("没有画布内的有效可见内容")
                     || jpg.exists() || tif.exists() {
                     return Err(format!("case {name} expected boundary skip, got: {:?}", res));
+                }
+            }
+            if *name == "size_art" && initial_count == 0 {
+                let keep = dir.path().join("keep_copy");
+                fs::create_dir(&keep).map_err(|e| e.to_string())?;
+                settings.close_document = false;
+                settings.tiff = false;
+                let kept = export_single_file(&app, &src, &keep, &settings, 0)?;
+                if !kept.ok || !keep.join("size_art.jpg").is_file() {
+                    return Err(format!("case keep_copy failed: {kept:?}"));
+                }
+                let state = app.do_javascript(&format!(r#"(function(){{
+                    var d=app.activeDocument,path="";
+                    try{{path=d.fullName.fsName;}}catch(unsaved){{}}
+                    if(app.documents.length!=={initial_count}+1 || path || d.saved ||
+                       !/^__1500px_export_[0-9a-f]{{32}}__$/.test(d.name)) return "unexpected document";
+                    d.close(SaveOptions.DONOTSAVECHANGES);
+                    return String(app.documents.length);
+                }})()"#))?;
+                if state.trim() != initial_count.to_string() {
+                    return Err(format!("case keep_copy: {state}"));
                 }
             }
             passed += 1;
@@ -753,16 +806,18 @@ mod tests {
         let seed = dir.path().join("seed.psd");
         let path = serde_json::to_string(&seed.to_string_lossy().replace('\\', "/")).unwrap();
         app.do_javascript(&format!(r#"(function(){{
+            var dialogs=app.displayDialogs;
             var d=app.documents.add(UnitValue(96,"px"),UnitValue(64,"px"),72,"__size_batch__",
                 NewDocumentMode.RGB,DocumentFill.TRANSPARENT);
             try {{
+                app.displayDialogs=DialogModes.NO;
                 d.activeLayer.name="SIZE";
                 var color=new SolidColor();color.rgb.red=80;color.rgb.green=120;color.rgb.blue=160;
                 d.selection.selectAll();d.selection.fill(color);d.selection.deselect();
-                var opt=new PhotoshopSaveOptions();opt.layers=true;
+                var opt=new PhotoshopSaveOptions();opt.layers=true;opt.maximizeCompatibility=true;
                 d.saveAs(new File({path}),opt,true);
                 return "ok";
-            }} finally {{ d.close(SaveOptions.DONOTSAVECHANGES); }}
+            }} finally {{ try{{d.close(SaveOptions.DONOTSAVECHANGES);}}finally{{app.displayDialogs=dialogs;}} }}
         }}())"#)).unwrap();
         let out = dir.path().join("out");
         let items: Vec<_> = (0..26).map(|n| {

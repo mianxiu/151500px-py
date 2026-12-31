@@ -18,3 +18,5 @@ resources_rc.py
 openFile.dist
 logs
 /target
+/dist/
+/.runtime/

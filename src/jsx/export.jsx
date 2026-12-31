@@ -65,7 +65,9 @@
         try {
             app.preferences.rulerUnits = Units.PIXELS;
             app.displayDialogs = DialogModes.NO;
-            copy = sourceDoc.duplicate("__export_bounds_check__", false);
+            var boundsCopy = sourceDoc.duplicate("__export_bounds_check__", false);
+            if (boundsCopy.id === sourceDoc.id || existingIds[boundsCopy.id]) throw Error("边界副本身份校验失败");
+            copy = boundsCopy;
             app.activeDocument = copy;
             var root = topLayer(copy, name);
             if (!root) throw new Error("副本中找不到 " + name);
@@ -83,8 +85,8 @@
 
             var b = copy.activeLayer.bounds;
             var bounds = [b[0].as("px"), b[1].as("px"), b[2].as("px"), b[3].as("px")];
-            var w = copy.width.as("px");
-            var h = copy.height.as("px");
+            var w = Math.round(copy.width.as("px"));
+            var h = Math.round(copy.height.as("px"));
             if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0 ||
                 !isFinite(bounds[0]) || !isFinite(bounds[1]) || !isFinite(bounds[2]) || !isFinite(bounds[3])) {
                 throw new Error("无效画布或边界数据");
@@ -117,7 +119,10 @@
                 var histogram = channel.histogram;
                 var total = 0;
                 for (var k = 0; k < histogram.length; k++) total += histogram[k];
-                if (total != copy.width.as("px") * copy.height.as("px")) {
+                // UnitValue can round-trip a 300 ppi canvas as fractional
+                // pixels. The histogram must still cover every whole pixel.
+                var pixels = Math.round(copy.width.as("px")) * Math.round(copy.height.as("px"));
+                if (histogram.length !== 256 || total !== pixels || pixels <= 0) {
                     throw makeTaggedError("BOUNDARY", "无法检查 MAIN 可见边界或透明区域，已跳过：Incomplete transparency histogram");
                 }
                 missing = histogram[0];
@@ -137,7 +142,7 @@
             throw makeTaggedError("BOUNDARY", "无法检查 " + name + " 可见边界或透明区域，已跳过：" + err);
         } finally {
             try {
-                if (copy) copy.close(SaveOptions.DONOTSAVECHANGES);
+                if (copy) closeOwned(copy, copy.id);
             } finally {
                 app.activeDocument = sourceDoc;
                 app.preferences.rulerUnits = units;
@@ -396,8 +401,8 @@
     }
 
     function applyNonLegacyResize(doc, cfg) {
-        var width = doc.width.as("px");
-        var height = doc.height.as("px");
+        var width = Math.round(doc.width.as("px"));
+        var height = Math.round(doc.height.as("px"));
         var origRes = doc.resolution;
         if (!isFinite(width) || !isFinite(height) || width <= 0 || height <= 0) {
             throw new Error("源图像尺寸无效。");
@@ -469,10 +474,69 @@
         return idx > 0 ? name.substring(0, idx) : name;
     }
 
+    // A close can throw after the window has gone away. Never retry it on
+    // the next active document, and never treat a no-op as a successful close.
+    function closeOwned(target, id) {
+        try {
+            if (!id || existingIds[id] || target.id !== id) throw Error("文档身份已改变");
+            app.activeDocument = target;
+            if (app.activeDocument.id !== id) throw Error("当前文档与目标不符");
+            target.close(SaveOptions.DONOTSAVECHANGES);
+            for (var i = 0; i < app.documents.length; i++) {
+                if (app.documents[i].id === id) throw Error("文档仍然打开");
+            }
+        } catch (e) {
+            throw makeTaggedError("CLOSE", "未能确认关闭文档 ID " + id + "：" + e);
+        }
+    }
+
+    function closeSource() {
+        var owned = source;
+        source = null;
+        closeOwned(owned, sourceId);
+    }
+
+    function finish(result) {
+        var problems = [];
+        if (source) {
+            try { closeSource(); } catch (e) { problems.push(e.message); }
+        }
+        if (doc && (cfg.close_document || !result.ok)) {
+            var owned = doc;
+            doc = null;
+            try { closeOwned(owned, workId); } catch (e) { problems.push(e.message); }
+        }
+        if (problems.length) {
+            result.ok = false;
+            result.main_type = "close_error";
+            result.skipped_enlargement = result.skipped_boundary = false;
+            result.message = (result.message ? result.message + "；" : "") + problems.join("；");
+        }
+        if (result.ok && cfg.close_document && !app.documents.length) {
+            try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
+        }
+        return encodeResult(result);
+    }
+
+    function saveLayeredTiff(file) {
+        // An incomplete Action Manager descriptor can still open TIFF
+        // Options in PS 2022. Supply the layered save options directly.
+        if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
+        var options = new TiffSaveOptions();
+        options.layers = true;
+        options.layerCompression = LayerCompression.RLE;
+        options.imageCompression = TIFFEncoding.NONE;
+        options.embedColorProfile = true;
+        app.displayDialogs = DialogModes.NO;
+        doc.saveAs(file, options, true, Extension.LOWERCASE);
+        if (!file.exists) throw Error("未生成指定的 TIFF 文件");
+    }
+
     var origUnits = app.preferences.rulerUnits;
     var origDialogs = app.displayDialogs;
+    var existingIds = {};
+    var source = null, sourceId = null, workId = null;
     var doc = null;
-    var initialHistory = null;
     var mainType = "none";
     var stage = "打开源文件";
     var savedTif = "";
@@ -480,15 +544,34 @@
 
     try {
         app.displayDialogs = DialogModes.NO;
-        var existingIds = {};
+        var input = new File(cfg.file_path);
+        var inputPath = input.fsName.toLowerCase();
         for (var di = 0; di < app.documents.length; di++) {
-            existingIds[app.documents[di].id] = true;
+            var existing = app.documents[di], path = "";
+            existingIds[existing.id] = true;
+            try { path = existing.fullName.fsName; } catch (unsaved) {}
+            if (path.toLowerCase() === inputPath) throw new Error("源文件已在 Photoshop 打开，为保护原稿已跳过。");
         }
-        var opened = app.open(new File(cfg.file_path));
+        var opened = app.open(input);
         if (existingIds[opened.id]) throw new Error("源文件已在 Photoshop 打开，为保护原稿已跳过。");
-        doc = opened;
+        if (opened.fullName.fsName.toLowerCase() !== inputPath) {
+            throw new Error("打开的文件与导出目标不符，未修改或关闭文档。");
+        }
+        sourceId = opened.id;
+        source = opened;
+        var stem = baseNameNoExt(source.name);
+        stage = "创建分层导出副本";
+        var work = source.duplicate("__1500px_export_" + cfg.request_id + "__", false);
+        if (work.id === sourceId || existingIds[work.id]) throw Error("副本身份校验失败");
+        workId = work.id;
+        doc = work;
+        var boundPath = "";
+        try { boundPath = doc.fullName.fsName; } catch (unsaved) {}
+        if (boundPath) throw Error("导出副本仍关联磁盘文件，已停止");
+        stage = "关闭未修改的源文件";
+        closeSource();
         app.activeDocument = doc;
-        initialHistory = doc.activeHistoryState;
+        if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
 
         stage = "识别 MAIN 和 SIZE";
         var main = topLayer(doc, MAIN);
@@ -502,8 +585,7 @@
             mainType = "anyone_set";
         } else if (!size) {
             mainType = "not_main";
-            if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-            return encodeResult({ ok: false, main_type: mainType, message: "未找到顶层 MAIN 或 SIZE。" });
+            return finish({ ok: false, main_type: mainType, message: "未找到顶层 MAIN 或 SIZE。" });
         }
 
         var legacy = cfg.resize_mode == "legacy";
@@ -525,8 +607,7 @@
         } else {
             if (main.typename != "LayerSet" && main.kind != LayerKind.SMARTOBJECT) {
                 mainType = "not_main";
-                if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-                return encodeResult({ ok: false, main_type: mainType, message: "MAIN 图层不是智能对象。" });
+                return finish({ ok: false, main_type: mainType, message: "MAIN 图层不是智能对象。" });
             }
             if (legacy && cfg.shrink_source) {
                 stage = "预缩小 MAIN";
@@ -600,8 +681,8 @@
         if (!size) selectAllLayer();
 
         stage = "裁剪与缩放";
-        var canvasW = doc.width.as("px");
-        var canvasH = doc.height.as("px");
+        var canvasW = Math.round(doc.width.as("px"));
+        var canvasH = Math.round(doc.height.as("px"));
 
         if (cfg.resize_mode != "legacy") {
             applyNonLegacyResize(doc, cfg);
@@ -658,34 +739,28 @@
         stage = "创建背景";
         newBackground(doc);
 
-        var stem = baseNameNoExt(doc.name);
         var tifFile = cfg.export_dir + "/TIFF/" + stem + ".tif";
         var jpgFile = cfg.export_dir + "/" + stem + ".jpg";
+        if ((cfg.tiff && new File(tifFile).fsName.toLowerCase() === inputPath) ||
+            (cfg.jpg && new File(jpgFile).fsName.toLowerCase() === inputPath)) {
+            throw Error("输出路径与源文件相同，已停止写入。");
+        }
 
         if (cfg.tiff) {
             stage = "保存 TIFF";
-            var tiffOpt = new TiffSaveOptions();
-            tiffOpt.layers = true;
-            doc.saveAs(new File(tifFile), tiffOpt, true);
+            saveLayeredTiff(new File(tifFile));
             savedTif = tifFile;
         }
         if (cfg.jpg) {
             stage = "保存 JPG";
+            if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
             var jpgOpt = new JPEGSaveOptions();
             jpgOpt.quality = 12;
             doc.saveAs(new File(jpgFile), jpgOpt, true);
             savedJpg = jpgFile;
         }
 
-        if (cfg.close_document) {
-            stage = "关闭导出文档";
-            doc.close(SaveOptions.DONOTSAVECHANGES);
-            if (!app.documents.length) {
-                try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
-            }
-        }
-
-        return encodeResult({
+        return finish({
             ok: true,
             main_type: mainType,
             jpg_path: savedJpg,
@@ -695,17 +770,9 @@
         var tag = (err && err.__tag) ? err.__tag : "";
         var msg = "【" + stage + "】" + ((err && err.message) ? err.message : String(err));
         if (!tag && err && err.line) msg += " (JSX " + err.line + ")";
-        if (doc) {
-            try {
-                if (initialHistory) doc.activeHistoryState = initialHistory;
-            } catch (e1) { msg += "；恢复初始历史记录失败：" + e1; }
-            try {
-                if (cfg.close_document) doc.close(SaveOptions.DONOTSAVECHANGES);
-            } catch (e2) { msg += "；关闭导出文档失败：" + e2; }
-        }
-        return encodeResult({
+        return finish({
             ok: false,
-            main_type: mainType,
+            main_type: tag == "CLOSE" ? "close_error" : mainType,
             skipped_enlargement: tag == "ENLARGE",
             skipped_boundary: tag == "BOUNDARY",
             jpg_path: savedJpg,

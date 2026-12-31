@@ -1,6 +1,6 @@
 //! Opt-in long-running integration check. Use only with a verified PS session.
 use super::*;
-use crate::files::collect_folder;
+use crate::files::{collect_dropped, collect_folder};
 use std::{env, process::Command};
 
 const STATE: &str = r#"(function(){
@@ -44,6 +44,7 @@ const CREATE: &str = r#"(function(dir) {
                 }
             }
             var opt=tif?new TiffSaveOptions():new PhotoshopSaveOptions();opt.layers=true;
+            if(!tif)opt.maximizeCompatibility=true;
             d.saveAs(new File(dir+"/"+kind+(tif?".tif":".psd")),opt,true);
         } finally {d.close(SaveOptions.DONOTSAVECHANGES);}
     }
@@ -54,6 +55,190 @@ const CREATE: &str = r#"(function(dir) {
         return "ok";
     } finally {app.preferences.rulerUnits=u;app.displayDialogs=dialogs;}
 })"#;
+
+#[test]
+#[ignore = "requires an empty, verified Photoshop session and layered MAIN.psd / SIZE.psb copies"]
+fn live_layered_batch() {
+    let pid = env::var("STRESS_PS_PID").unwrap().parse::<u32>().unwrap();
+    let input = PathBuf::from(env::var_os("STRESS_INPUT").unwrap());
+    let out = PathBuf::from(env::var_os("STRESS_REPORT").unwrap());
+    assert!(input.is_absolute() && out.is_absolute());
+    let manager = PhotoshopComDefault::default();
+    let target = preflight_photoshop(&manager).unwrap();
+    assert_eq!(target.running_pid, Some(pid));
+    assert_eq!(photoshop_process_ids(), [pid]);
+    let app = ComApp::connect_or_launch(&target).unwrap();
+    verify_version(&app, &target).unwrap();
+    let prefs = "String(app.preferences.rulerUnits)+'|'+String(app.displayDialogs)";
+    let before = app.do_javascript(prefs).unwrap();
+    let check_session = || {
+        assert_eq!(app.exited_pid(0).unwrap(), None);
+        assert_eq!(photoshop_process_ids(), [pid]);
+        assert_eq!(app.do_javascript(STATE).unwrap(), "0|0");
+        assert_eq!(app.do_javascript(prefs).unwrap(), before);
+    };
+    check_session();
+    let items = collect_dropped(&[input.join("MAIN.psd"), input.join("SIZE.psb")], false);
+    assert_eq!(items.len(), 2);
+    fs::create_dir(&out).unwrap();
+    let settings = ExportSettings {
+        open_folder: false,
+        resume_after_ps_exit: false,
+        ..Default::default()
+    };
+    let mut log = BatchLog::new(&out, items.len());
+    let mut done = 0;
+    let mut finished = false;
+    run_batch_export(
+        &manager,
+        &items,
+        &[out.clone(), out.clone()],
+        &settings,
+        false,
+        &mut log,
+        |event| match event {
+            BatchEvent::Started {
+                total,
+                target_label,
+            } => {
+                assert_eq!(total, items.len());
+                println!("START {target_label} pid={pid}");
+            }
+            BatchEvent::FileDone { index, result } => {
+                println!("file {index}: {result:?}");
+                assert_eq!(index, done);
+                assert!(result.ok && !result.skipped_boundary && !result.skipped_enlargement);
+                assert_eq!(result.main_type, ["main_set", "size_only"][index]);
+                let name = ["MAIN", "SIZE"][index];
+                assert_eq!(Path::new(&result.jpg_path), out.join(format!("{name}.jpg")));
+                assert_eq!(
+                    Path::new(&result.tif_path),
+                    out.join("TIFF").join(format!("{name}.tif"))
+                );
+                check_session();
+                done += 1;
+            }
+            BatchEvent::Finished {
+                skipped_enlargement,
+                skipped_boundary,
+                unexpected_errors,
+                restarts,
+                ..
+            } => {
+                assert!(skipped_enlargement.is_empty() && skipped_boundary.is_empty());
+                assert!(unexpected_errors.is_empty(), "{unexpected_errors:?}");
+                assert_eq!(restarts, 0);
+                finished = true;
+            }
+            other => panic!("Unexpected event: {other:?}"),
+        },
+    );
+    assert!(finished && done == items.len());
+    assert_eq!(log.handle.take_warning(), None);
+    for name in ["MAIN", "SIZE"] {
+        let mut jpg_size = None;
+        for ext in ["jpg", "tif"] {
+            let tiff = ext == "tif";
+            let dir = if tiff { out.join("TIFF") } else { out.clone() };
+            let file = dir.join(format!("{name}.{ext}"));
+            let bytes = file.metadata().unwrap().len();
+            assert!(bytes > 0);
+            let path = serde_json::to_string(&file.to_string_lossy().replace('\\', "/")).unwrap();
+            let size = app
+                .do_javascript(&format!(
+                    r#"(function(){{
+                    if(app.documents.length) throw Error("Session changed");
+                    var d=null, dialogs=app.displayDialogs, f=new File({path});
+                    try {{
+                        app.displayDialogs=DialogModes.NO;
+                        d=app.open(f);
+                        if(d.fullName.fsName!==f.fsName) throw Error("Wrong output");
+                        var w=Math.round(d.width.as("px")),h=Math.round(d.height.as("px"));
+                        var hist=d.histogram,bins=0;
+                        for(var i=0;i<hist.length;i++) if(hist[i]) bins++;
+                        if(bins<2 || Math.min(w,h)!==1500) throw Error("Blank or wrong size");
+                        if({tiff} && d.layers.length<2) throw Error("Flattened TIFF");
+                        if({tiff} && "{name}"==="SIZE" && !d.layerSets.getByName("SIZE").visible)
+                            throw Error("Hidden SIZE");
+                        return w+"x"+h;
+                    }} finally {{
+                        try {{if(d)d.close(SaveOptions.DONOTSAVECHANGES);}}
+                        finally {{app.displayDialogs=dialogs;}}
+                    }}
+                }})()"#
+                ))
+                .unwrap();
+            println!("verified {name}.{ext} {size} bytes={bytes}");
+            if tiff {
+                assert_eq!(Some(size), jpg_size);
+            } else {
+                jpg_size = Some(size);
+            }
+            check_session();
+        }
+    }
+
+    // Drop just one input with another layered document already open.
+    // Re-submitting the open document itself must not change or close it.
+    let guard = out.join("TIFF/MAIN.tif");
+    let path = serde_json::to_string(&guard.to_string_lossy().replace('\\', "/")).unwrap();
+    let id: u32 = app
+        .do_javascript(&format!(
+            r#"(function(){{
+        if(app.documents.length) throw Error("Workspace changed");
+        var dialogs=app.displayDialogs,f=new File({path});
+        try {{
+            app.displayDialogs=DialogModes.NO;
+            var d=app.open(f);
+            if(d.fullName.fsName!==f.fsName) throw Error("Wrong guard document");
+            return String(d.id);
+        }} finally {{app.displayDialogs=dialogs;}}
+    }})()"#
+        ))
+        .unwrap()
+        .parse()
+        .unwrap();
+    let original = app.do_javascript(STATE).unwrap();
+    let temp = tempfile::tempdir_in(&out).unwrap();
+    let dest = temp.path().to_owned();
+    let skipped = export_single_file(&app, &guard, &dest, &settings, 0).unwrap();
+    assert!(!skipped.ok && skipped.message.contains("已在 Photoshop 打开"));
+    assert_eq!(app.do_javascript(STATE).unwrap(), original);
+    let dropped = collect_dropped(&[input.join("SIZE.psb")], false);
+    assert_eq!(dropped.len(), 1);
+    let mut log = BatchLog::new(&dest, 1);
+    let mut exported = false;
+    run_batch_export(
+        &manager,
+        &dropped,
+        std::slice::from_ref(&dest),
+        &settings,
+        false,
+        &mut log,
+        |event| match event {
+            BatchEvent::Started { total: 1, .. } => {}
+            BatchEvent::FileDone { index: 0, result } => {
+                assert!(result.ok && result.main_type == "size_only", "{result:?}");
+                assert_eq!(app.do_javascript(STATE).unwrap(), original);
+                assert!(dest.join("SIZE.jpg").is_file() && dest.join("TIFF/SIZE.tif").is_file());
+                exported = true;
+            }
+            BatchEvent::Finished { restarts: 0, .. } if exported => {}
+            other => panic!("Single drop: {other:?}"),
+        },
+    );
+    assert!(exported);
+    assert_eq!(app.do_javascript(STATE).unwrap(), original);
+    app.do_javascript(&format!(r#"(function(){{
+        var d=app.activeDocument;
+        if(app.documents.length!==1 || d.id!=={id} || !d.saved || d.fullName.fsName!==new File({path}).fsName)
+            throw Error("Guard changed");
+        d.close(SaveOptions.DONOTSAVECHANGES);
+        return "ok";
+    }})()"#)).unwrap();
+    check_session();
+    println!("verified single drop: auto-close, pre-opened source skipped, guard {id} preserved");
+}
 
 #[test]
 #[ignore = "requires an explicitly selected PS session and Python with Pillow"]
