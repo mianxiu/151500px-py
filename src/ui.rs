@@ -574,7 +574,7 @@ impl ExportApp {
                     self.mark_dirty();
                 }
                 ui.add_space(2.0);
-                if classic_checkbox(ui, &mut self.settings.close_document, "导出后自动关闭处理副本", None) {
+                if classic_checkbox(ui, &mut self.settings.close_document, "导出后自动关闭原稿（不保存更改）", None) {
                     self.mark_dirty();
                 }
                 ui.add_space(2.0);

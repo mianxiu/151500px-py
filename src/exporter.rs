@@ -22,6 +22,7 @@ const EMBEDDED_ATN: &[u8] = include_bytes!("../Assets/导出脚本初始化.atn"
 #[derive(Debug, Clone, Serialize)]
 struct ExportPayload {
     request_id: String,
+    save_gate: String,
     file_path: String,
     export_dir: String,
     srgb: bool,
@@ -181,8 +182,11 @@ fn export_with_method(
     sharpen: i32,
 ) -> Result<ExportFileResult, String> {
     let s = settings.clone().normalize();
+    let request_id = export_request_id()?;
+    let gate = std::env::temp_dir().join(format!("1500px-tiff-{request_id}"));
     let payload = ExportPayload {
-        request_id: export_request_id()?,
+        request_id,
+        save_gate: gate.to_string_lossy().replace('\\', "/"),
         file_path: source_path.to_string_lossy().replace('\\', "/"),
         export_dir: export_dir.to_string_lossy().replace('\\', "/"),
         srgb: s.srgb,
@@ -208,7 +212,11 @@ fn export_with_method(
     };
     let json_arg = serde_json::to_string(&payload).map_err(|e| format!("参数序列化失败：{e}"))?;
     let script = format!("{EXPORT_JSX}({json_arg});");
-    let raw = app.invoke_export(method, &script, &payload.request_id)?;
+    let raw = if payload.tiff {
+        app.invoke_export(method, &script, &payload.request_id, Some((source_path, &gate)))?
+    } else {
+        app.invoke_javascript(method, &script)?
+    };
     parse_export_reply(&raw, &payload.request_id)
 }
 
@@ -419,7 +427,7 @@ fn run_batch(
         match attempt {
             Ok(res) if res.main_type == "close_error" => {
                 let reason = format!(
-                    "第 {} 份文件未能确认自动关闭，已停止导出，未重试。请核对 PS 中留存的文档和已写出的文件。\n{}\n{}",
+                    "第 {} 份文件未能确认关闭或还原，已停止导出，未重试。请勿保存留存的原稿，请核对已写出的文件。\n{}\n{}",
                     i + 1, item.source_path.display(), res.message
                 );
                 on_event(BatchEvent::FileDone { index: i, result: res });
@@ -655,7 +663,7 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                     }}finally{{try{{if(doc)doc.close(SaveOptions.DONOTSAVECHANGES);}}finally{{app.preferences.rulerUnits=u;app.displayDialogs=dialogs;}}}}
                 }}())"#
             );
-            app.invoke_export(app.javascript_method()?, &create_js, &seed_id)?;
+            app.invoke_export(app.javascript_method()?, &create_js, &seed_id, None)?;
 
             let mut settings = ExportSettings::default();
             settings.shrink_source = *shrink;
@@ -719,24 +727,24 @@ pub fn run_live_smoke_test() -> Result<String, String> {
                 }
             }
             if *name == "size_art" && initial_count == 0 {
-                let keep = dir.path().join("keep_copy");
+                let keep = dir.path().join("keep_source");
                 fs::create_dir(&keep).map_err(|e| e.to_string())?;
                 settings.close_document = false;
                 settings.tiff = false;
                 let kept = export_single_file(&app, &src, &keep, &settings, 0)?;
                 if !kept.ok || !keep.join("size_art.jpg").is_file() {
-                    return Err(format!("case keep_copy failed: {kept:?}"));
+                    return Err(format!("case keep_source failed: {kept:?}"));
                 }
                 let state = app.do_javascript(&format!(r#"(function(){{
-                    var d=app.activeDocument,path="";
-                    try{{path=d.fullName.fsName;}}catch(unsaved){{}}
-                    if(app.documents.length!=={initial_count}+1 || path || d.saved ||
-                       !/^__1500px_export_[0-9a-f]{{32}}__$/.test(d.name)) return "unexpected document";
+                    var d=app.activeDocument;
+                    if(app.documents.length!=={initial_count}+1 || d.fullName.fsName!==new File({src_js}).fsName ||
+                       Math.round(d.width.as("px"))!=={w} || Math.round(d.height.as("px"))!=={h} ||
+                       d.layers.length!==1 || d.layers[0].name!=="SIZE") return "source not restored";
                     d.close(SaveOptions.DONOTSAVECHANGES);
                     return String(app.documents.length);
                 }})()"#))?;
                 if state.trim() != initial_count.to_string() {
-                    return Err(format!("case keep_copy: {state}"));
+                    return Err(format!("case keep_source: {state}"));
                 }
             }
             passed += 1;

@@ -56,37 +56,64 @@
         }
     }
 
-    // Only a confirmed empty composite returns null. Photoshop errors must
-    // never switch a MAIN job to a SIZE-only export.
+    // Group the temporary merge, crop and alpha channel into a single undo.
+    // suspendHistory evaluates a string outside the local function scope.
     function measureContent(sourceDoc, name, checkCoverage) {
-        var copy = null;
+        assertSource();
+        var before = sourceDoc.activeHistoryState;
         var units = app.preferences.rulerUnits;
         var dialogs = app.displayDialogs;
+        var key = "__1500px_measure_" + cfg.request_id;
+        var result, error, ran = false;
+        if ($.global[key] !== undefined) throw Error("边界检查标识冲突");
+        $.global[key] = function () {
+            try {
+                assertSource();
+                result = measureComposite(sourceDoc, name, checkCoverage);
+                ran = true;
+            } catch (e) { error = e; }
+        };
         try {
             app.preferences.rulerUnits = Units.PIXELS;
             app.displayDialogs = DialogModes.NO;
-            var boundsCopy = sourceDoc.duplicate("__export_bounds_check__", false);
-            if (boundsCopy.id === sourceDoc.id || existingIds[boundsCopy.id]) throw Error("边界副本身份校验失败");
-            copy = boundsCopy;
-            app.activeDocument = copy;
-            var root = topLayer(copy, name);
-            if (!root) throw new Error("副本中找不到 " + name);
+            sourceDoc.suspendHistory("1500PX 检查可见边界", "$.global." + key + "()");
+        } finally {
+            delete $.global[key];
+            try {
+                assertSource();
+                sourceDoc.activeHistoryState = before;
+            } finally {
+                app.preferences.rulerUnits = units;
+                app.displayDialogs = dialogs;
+            }
+        }
+        if (error) throw error;
+        if (!ran) throw Error("未完成边界检查");
+        return result;
+    }
+
+    // Only a confirmed empty composite returns null. Photoshop errors must
+    // never switch a MAIN job to a SIZE-only export.
+    function measureComposite(target, name, checkCoverage) {
+        try {
+            var root = topLayer(target, name);
+            if (!root) throw new Error("文档中找不到 " + name);
             root.visible = true;
-            for (var i = 0; i < copy.layers.length; i++) {
-                var layer = copy.layers[i];
+            for (var i = 0; i < target.layers.length; i++) {
+                var layer = target.layers[i];
                 if (layer.id != root.id && layer.visible) layer.visible = false;
             }
             if (name == MAIN && root.typename == "LayerSet") hideNestedSize(root);
             // Keep Merge Visible available even for a completely empty group.
-            copy.activeLayer = root;
-            copy.artLayers.add();
-            copy.artLayers.add();
-            copy.mergeVisibleLayers();
+            target.activeLayer = root;
+            target.artLayers.add();
+            target.artLayers.add();
+            target.mergeVisibleLayers();
 
-            var b = copy.activeLayer.bounds;
+            var b = target.activeLayer.bounds;
             var bounds = [b[0].as("px"), b[1].as("px"), b[2].as("px"), b[3].as("px")];
-            var w = Math.round(copy.width.as("px"));
-            var h = Math.round(copy.height.as("px"));
+            var w = Math.round(target.width.as("px"));
+            var h = Math.round(target.height.as("px"));
             if (!isFinite(w) || !isFinite(h) || w <= 0 || h <= 0 ||
                 !isFinite(bounds[0]) || !isFinite(bounds[1]) || !isFinite(bounds[2]) || !isFinite(bounds[3])) {
                 throw new Error("无效画布或边界数据");
@@ -99,9 +126,9 @@
             var missing = -1;
             if (checkCoverage && bounds[0] <= 1 && bounds[1] <= 1 && bounds[2] >= w - 1 && bounds[3] >= h - 1) {
                 var margin = (w > 2 && h > 2) ? 1 : 0;
-                if (margin) copy.crop([margin, margin, w - margin, h - margin]);
-                if (copy.bitsPerChannel != BitsPerChannelType.EIGHT) {
-                    copy.bitsPerChannel = BitsPerChannelType.EIGHT;
+                if (margin) target.crop([margin, margin, w - margin, h - margin]);
+                if (target.bitsPerChannel != BitsPerChannelType.EIGHT) {
+                    target.bitsPerChannel = BitsPerChannelType.EIGHT;
                 }
                 var d = new ActionDescriptor();
                 var selection = new ActionReference();
@@ -112,16 +139,16 @@
                 d.putReference(charIDToTypeID("T   "), alpha);
                 executeAction(charIDToTypeID("setd"), d, DialogModes.NO);
 
-                var channel = copy.channels.add();
-                copy.selection.store(channel);
-                copy.selection.deselect();
-                copy.activeChannels = [channel];
+                var channel = target.channels.add();
+                target.selection.store(channel);
+                target.selection.deselect();
+                target.activeChannels = [channel];
                 var histogram = channel.histogram;
                 var total = 0;
                 for (var k = 0; k < histogram.length; k++) total += histogram[k];
                 // UnitValue can round-trip a 300 ppi canvas as fractional
                 // pixels. The histogram must still cover every whole pixel.
-                var pixels = Math.round(copy.width.as("px")) * Math.round(copy.height.as("px"));
+                var pixels = Math.round(target.width.as("px")) * Math.round(target.height.as("px"));
                 if (histogram.length !== 256 || total !== pixels || pixels <= 0) {
                     throw makeTaggedError("BOUNDARY", "无法检查 MAIN 可见边界或透明区域，已跳过：Incomplete transparency histogram");
                 }
@@ -140,14 +167,6 @@
         } catch (err) {
             if (err && err.__tag) throw err;
             throw makeTaggedError("BOUNDARY", "无法检查 " + name + " 可见边界或透明区域，已跳过：" + err);
-        } finally {
-            try {
-                if (copy) closeOwned(copy, copy.id);
-            } finally {
-                app.activeDocument = sourceDoc;
-                app.preferences.rulerUnits = units;
-                app.displayDialogs = dialogs;
-            }
         }
     }
 
@@ -474,43 +493,55 @@
         return idx > 0 ? name.substring(0, idx) : name;
     }
 
-    // A close can throw after the window has gone away. Never retry it on
-    // the next active document, and never treat a no-op as a successful close.
-    function closeOwned(target, id) {
-        try {
-            if (!id || existingIds[id] || target.id !== id) throw Error("文档身份已改变");
-            app.activeDocument = target;
-            if (app.activeDocument.id !== id) throw Error("当前文档与目标不符");
-            target.close(SaveOptions.DONOTSAVECHANGES);
-            for (var i = 0; i < app.documents.length; i++) {
-                if (app.documents[i].id === id) throw Error("文档仍然打开");
-            }
-        } catch (e) {
-            throw makeTaggedError("CLOSE", "未能确认关闭文档 ID " + id + "：" + e);
+    function assertSource() {
+        if (!workId || existingIds[workId] || doc.id !== workId || app.activeDocument.id !== workId ||
+            doc.fullName.fsName.toLowerCase() !== inputPath) {
+            throw Error("当前文档与本次打开的源文件不符");
         }
     }
 
-    function closeSource() {
-        var owned = source;
-        source = null;
-        closeOwned(owned, sourceId);
+    function openedSource() {
+        for (var i = 0; i < app.documents.length; i++) {
+            if (app.documents[i].id === workId) return app.documents[i];
+        }
+        return null;
     }
 
+    function restoreSource() {
+        assertSource();
+        if (!initialHistory) throw Error("无法确认源文件初始历史记录");
+        doc.activeHistoryState = initialHistory;
+        assertSource();
+    }
+
+    // Close once, without saving. On a late exception never retry on the
+    // next active document. Restore only if our exact source is still open.
     function finish(result) {
-        var problems = [];
-        if (source) {
-            try { closeSource(); } catch (e) { problems.push(e.message); }
-        }
-        if (doc && (cfg.close_document || !result.ok)) {
-            var owned = doc;
+        if (doc) {
+            var closing = cfg.close_document || !result.ok;
+            try {
+                assertSource();
+                if (closing) {
+                    doc.close(SaveOptions.DONOTSAVECHANGES);
+                    if (openedSource()) throw Error("文档仍然打开");
+                } else {
+                    restoreSource();
+                }
+            } catch (e) {
+                result.ok = false;
+                result.main_type = "close_error";
+                result.skipped_enlargement = result.skipped_boundary = false;
+                result.message = (result.message ? result.message + "；" : "")
+                    + (closing ? "未能确认关闭文档" : "未能还原文档") + " ID " + workId + "：" + e;
+                if (closing) {
+                    try {
+                        if (openedSource()) restoreSource();
+                    } catch (restoreError) {
+                        result.message += "；未能还原，请勿保存原稿：" + restoreError;
+                    }
+                }
+            }
             doc = null;
-            try { closeOwned(owned, workId); } catch (e) { problems.push(e.message); }
-        }
-        if (problems.length) {
-            result.ok = false;
-            result.main_type = "close_error";
-            result.skipped_enlargement = result.skipped_boundary = false;
-            result.message = (result.message ? result.message + "；" : "") + problems.join("；");
         }
         if (result.ok && cfg.close_document && !app.documents.length) {
             try { app.purge(PurgeTarget.ALLCACHES); } catch (ep) {}
@@ -521,21 +552,28 @@
     function saveLayeredTiff(file) {
         // An incomplete Action Manager descriptor can still open TIFF
         // Options in PS 2022. Supply the layered save options directly.
-        if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
+        assertSource();
         var options = new TiffSaveOptions();
         options.layers = true;
         options.layerCompression = LayerCompression.RLE;
         options.imageCompression = TIFFEncoding.NONE;
         options.embedColorProfile = true;
         app.displayDialogs = DialogModes.NO;
-        doc.saveAs(file, options, true, Extension.LOWERCASE);
+        // The dialog watcher is armed only for this synchronous TIFF save.
+        var gate = new Folder(cfg.save_gate);
+        if (gate.exists || !gate.create()) throw Error("无法建立本次 TIFF 保存标识");
+        try {
+            doc.saveAs(file, options, true, Extension.LOWERCASE);
+        } finally {
+            gate.remove();
+        }
         if (!file.exists) throw Error("未生成指定的 TIFF 文件");
     }
 
     var origUnits = app.preferences.rulerUnits;
     var origDialogs = app.displayDialogs;
     var existingIds = {};
-    var source = null, sourceId = null, workId = null;
+    var workId = null, initialHistory = null;
     var doc = null;
     var mainType = "none";
     var stage = "打开源文件";
@@ -557,21 +595,11 @@
         if (opened.fullName.fsName.toLowerCase() !== inputPath) {
             throw new Error("打开的文件与导出目标不符，未修改或关闭文档。");
         }
-        sourceId = opened.id;
-        source = opened;
-        var stem = baseNameNoExt(source.name);
-        stage = "创建分层导出副本";
-        var work = source.duplicate("__1500px_export_" + cfg.request_id + "__", false);
-        if (work.id === sourceId || existingIds[work.id]) throw Error("副本身份校验失败");
-        workId = work.id;
-        doc = work;
-        var boundPath = "";
-        try { boundPath = doc.fullName.fsName; } catch (unsaved) {}
-        if (boundPath) throw Error("导出副本仍关联磁盘文件，已停止");
-        stage = "关闭未修改的源文件";
-        closeSource();
-        app.activeDocument = doc;
-        if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
+        workId = opened.id;
+        doc = opened;
+        assertSource();
+        initialHistory = doc.activeHistoryState;
+        var stem = baseNameNoExt(doc.name);
 
         stage = "识别 MAIN 和 SIZE";
         var main = topLayer(doc, MAIN);
@@ -615,6 +643,11 @@
             }
         }
 
+        // Undoing a temporary merge can invalidate DOM layer handles.
+        assertSource();
+        main = topLayer(doc, MAIN);
+        size = topLayer(doc, SIZE);
+        if (sizeOnly ? !size : !main) throw Error("边界检查后未找到目标图层");
         stage = "整理图层与处理压缩";
         app.preferences.rulerUnits = Units.PIXELS;
         if (size) {
@@ -753,7 +786,7 @@
         }
         if (cfg.jpg) {
             stage = "保存 JPG";
-            if (app.activeDocument.id !== workId) throw Error("导出副本已切换");
+            assertSource();
             var jpgOpt = new JPEGSaveOptions();
             jpgOpt.quality = 12;
             doc.saveAs(new File(jpgFile), jpgOpt, true);
@@ -772,7 +805,7 @@
         if (!tag && err && err.line) msg += " (JSX " + err.line + ")";
         return finish({
             ok: false,
-            main_type: tag == "CLOSE" ? "close_error" : mainType,
+            main_type: mainType,
             skipped_enlargement: tag == "ENLARGE",
             skipped_boundary: tag == "BOUNDARY",
             jpg_path: savedJpg,
