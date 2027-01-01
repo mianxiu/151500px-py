@@ -3,6 +3,7 @@
 mod http;
 mod install;
 
+use http::Source;
 use serde::Deserialize;
 use windows::Win32::Security::Cryptography::{BCryptHash, BCRYPT_SHA256_ALG_HANDLE};
 
@@ -14,6 +15,13 @@ const API: &str = "https://api.github.com/repos/mianxiu/151500px-py/releases/lat
 const DOWNLOAD: &str = "https://github.com/mianxiu/151500px-py/releases/download";
 const ASSET: &str = "1500px-export.exe";
 const MAX_SIZE: usize = 64 * 1024 * 1024;
+const SOURCES: [Source; 3] = [Source::Org, Source::Com, Source::GitHub];
+
+#[derive(Clone, Copy)]
+pub struct Progress {
+    pub source: &'static str,
+    pub bytes: usize,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Release {
@@ -127,23 +135,79 @@ impl Release {
         Ok(())
     }
 
-    pub fn download(&self, progress: impl Fn(usize)) -> Result<Vec<u8>, String> {
+    fn checksum(&self, url: &str) -> Result<(), String> {
+        let mut last_error = String::new();
+        for source in SOURCES {
+            let mut file = Vec::new();
+            match http::transfer(source, url, 1024, &mut file, |_| {})
+                .and_then(|_| self.verify_checksum(&file))
+            {
+                Ok(()) => return Ok(()),
+                Err(e) => last_error = e,
+            }
+        }
+        Err(format!("所有线路的校验文件均不可用。{last_error}"))
+    }
+
+    fn fetch_exe(
+        &self,
+        mut transfer: impl FnMut(Source, &mut Vec<u8>) -> Result<(), String>,
+    ) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        let mut last_error = String::new();
+        for source in SOURCES {
+            let resuming = !bytes.is_empty();
+            let result = transfer(source, &mut bytes);
+            if result.is_ok() && bytes.len() == self.size {
+                match self.verify(&bytes) {
+                    Ok(()) => return Ok(bytes),
+                    Err(e) => last_error = e,
+                }
+            } else {
+                last_error = result.err().unwrap_or_else(|| "下载不完整。".into());
+            }
+            // A bad prefix from a mirror must not prevent a clean GitHub download.
+            if source == Source::GitHub && resuming {
+                bytes.clear();
+                transfer(source, &mut bytes)?;
+                self.verify(&bytes)?;
+                return Ok(bytes);
+            }
+            if bytes.len() >= self.size || !bytes.starts_with(b"MZ") {
+                bytes.clear();
+            }
+        }
+        Err(format!("镜像和 GitHub 下载均未成功。{last_error}"))
+    }
+
+    pub fn download(&self, progress: impl Fn(Progress)) -> Result<Vec<u8>, String> {
         let url = format!("{DOWNLOAD}/v{}/{ASSET}", self.version);
-        let checksum = http::get(&format!("{url}.sha256"), 1024, |_| {})?;
-        self.verify_checksum(&checksum)?;
-        let bytes = http::get(&url, self.size, progress)?;
-        self.verify(&bytes)?;
-        Ok(bytes)
+        // The expected SHA-256 is pinned by GitHub before either transfer starts.
+        std::thread::scope(|scope| {
+            let check = scope.spawn(|| self.checksum(&format!("{url}.sha256")));
+            let exe = self.fetch_exe(|source, bytes| {
+                let report = |bytes| {
+                    progress(Progress {
+                        source: source.label(),
+                        bytes,
+                    })
+                };
+                report(bytes.len());
+                http::transfer(source, &url, self.size, bytes, report)
+            });
+            check.join().map_err(|_| "校验文件下载中断。")??;
+            exe
+        })
     }
 }
 
 pub fn check() -> Result<Release, String> {
-    match http::get(API, 512 * 1024, |_| {}) {
+    match http::get(API, 512 * 1024) {
         Ok(data) => Release::from_api(&data),
         Err(api_error) => {
             // The public API may be rate limited. Only use our own HTTPS release asset.
             let url = format!("{LATEST}/download/1500px-export-update.json");
-            let data = http::get(&url, 4096, |_| {}).map_err(|_| api_error)?;
+            let data = http::get(&url, 4096).map_err(|_| api_error)?;
             serde_json::from_slice::<Release>(&data)
                 .map_err(|_| "无法识别正式版更新清单。")?
                 .validate()

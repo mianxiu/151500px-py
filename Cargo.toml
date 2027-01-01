@@ -1,6 +1,6 @@
 [package]
 name = "px1500-export"
-version = "0.5.10"
+version = "0.5.11"
 edition = "2021"
 description = "151500PX-Export — Photoshop batch export tool with per-user COM default switching"
 

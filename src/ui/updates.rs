@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 enum Event {
     Checked(Release),
-    Progress(usize),
+    Progress(update::Progress),
     Downloaded(Vec<u8>),
     Failed(String),
 }
@@ -20,7 +20,8 @@ pub(super) struct Updates {
     task: Option<Receiver<Event>>,
     release: Option<Release>,
     downloaded: Option<Vec<u8>>,
-    progress: Option<usize>,
+    progress: Option<update::Progress>,
+    source: Option<&'static str>,
 }
 
 impl Updates {
@@ -35,6 +36,7 @@ impl Updates {
             release: None,
             downloaded: None,
             progress: None,
+            source: None,
         }
     }
 
@@ -46,7 +48,8 @@ impl Updates {
         if self.task.is_some() {
             return;
         }
-        self.progress = download.as_ref().map(|_| 0);
+        self.progress = None;
+        self.source = None;
         self.error = None;
         let (tx, rx) = mpsc::channel();
         self.task = Some(rx);
@@ -54,8 +57,8 @@ impl Updates {
         std::thread::spawn(move || {
             let result = match download {
                 Some(release) => release
-                    .download(|bytes| {
-                        let _ = tx.send(Event::Progress(bytes));
+                    .download(|progress| {
+                        let _ = tx.send(Event::Progress(progress));
                         ctx.request_repaint();
                     })
                     .map(Event::Downloaded),
@@ -69,8 +72,9 @@ impl Updates {
     pub fn tick(&mut self, ctx: &Context, auto: bool) {
         while let Some(rx) = &self.task {
             match rx.try_recv() {
-                Ok(Event::Progress(bytes)) => {
-                    self.progress = Some(bytes);
+                Ok(Event::Progress(progress)) => {
+                    self.source = Some(progress.source);
+                    self.progress = Some(progress);
                     continue;
                 }
                 Ok(Event::Checked(release)) => self.release = Some(release),
@@ -116,17 +120,20 @@ impl Updates {
                 classic_checkbox(ui, auto, "自动检查更新", None);
                 ui.small("启动后和每 30 分钟检查一次，下载和安装需手动确认。");
                 ui.separator();
-                if let (Some(bytes), Some(release)) = (self.progress, &self.release) {
+                if let (Some(progress), Some(release)) = (self.progress, &self.release) {
                     let total = release.size;
+                    ui.label(format!("下载线路　{}", progress.source));
                     ui.add(
-                        egui::ProgressBar::new(bytes as f32 / total as f32)
-                            .show_percentage()
-                            .text("下载并校验中"),
+                        egui::ProgressBar::new(progress.bytes as f32 / total as f32)
+                            .show_percentage(),
                     );
                 } else if self.task.is_some() {
                     ui.label("正在检查 GitHub 正式版…");
                 } else if let (Some(_), Some(release)) = (&self.downloaded, &self.release) {
                     ui.label(format!("v{} 已通过 SHA-256 校验。", release.version));
+                    if let Some(source) = self.source {
+                        ui.small(format!("下载线路　{source}"));
+                    }
                     ui.label("安装将保留旧版备份，只重启导出工具。");
                     if exporting {
                         ui.label("导出结束后才能安装。");
@@ -159,6 +166,7 @@ impl Updates {
                                 r.version,
                                 r.size as f64 / 1e6
                             ));
+                            ui.small("优先使用镜像加速，失败时自动切换到 GitHub。");
                         } else if self.error.is_none() {
                             ui.label("已是最新版本。");
                         }
