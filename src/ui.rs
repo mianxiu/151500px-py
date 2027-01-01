@@ -3,7 +3,7 @@
 //! from the 2023 Qt edition), per-user Photoshop COM switching, and
 //! non-blocking background export.
 
-use crate::exporter::{load_embedded_atn, run_batch_export, BatchEvent};
+use crate::exporter::{run_batch_export, BatchEvent};
 use crate::exporter::log::{self, BatchLog, LogHandle};
 use crate::files::{
     collect_dropped, collect_folder, deduplicate,
@@ -15,7 +15,7 @@ use crate::photoshop_com::{
     PhotoshopComDefault, PhotoshopInstall, RunningPhotoshop,
 };
 use crate::settings::{ExportSettings, SettingsStore};
-use crate::uxp_install::{UxpInstaller, UxpStatus, PLUGIN_VERSION as UXP_BUILTIN_VERSION};
+use crate::uxp_install::{UxpInstaller, UxpStatus, PLUGIN_NAME, PLUGIN_VERSION};
 use eframe::egui::{
     self, Align2, Color32, ColorImage, Context, FontData, FontDefinitions, FontFamily, FontId,
     Painter, Pos2, Rect, Response, RichText, Rounding, ScrollArea, Sense, Stroke, TextStyle,
@@ -42,7 +42,7 @@ enum IconKind {
     Folder,
     PsFile,
     Plus,
-    ActionDoc,
+    UxpPanel,
     Book,
     Gear,
     Warning,
@@ -73,8 +73,7 @@ pub struct ExportApp {
 
     uxp_installer: UxpInstaller,
     uxp_status: UxpStatus,
-    uxp_tip: String,
-    uxp_tip_ok: Option<bool>,
+    uxp_result: Option<Result<String, String>>,
 
     items: Vec<ExportItem>,
     selected_rows: BTreeSet<usize>,
@@ -92,7 +91,7 @@ pub struct ExportApp {
     show_options_window: bool,
     show_tip_window: bool,
     tip_texture: Option<TextureHandle>,
-    confirm_import_atn: bool,
+    show_uxp_import: bool,
     notices: Vec<NoticeDialog>,
 }
 
@@ -126,8 +125,7 @@ impl ExportApp {
             com_tip_ok: None,
             uxp_installer,
             uxp_status,
-            uxp_tip: "内置于本程序，免 .ccx；支持 PS 23.3+（安装/卸载需先关闭 PS）。".to_string(),
-            uxp_tip_ok: None,
+            uxp_result: None,
             items: Vec::new(),
             selected_rows: BTreeSet::new(),
             last_clicked_row: None,
@@ -141,7 +139,7 @@ impl ExportApp {
             show_options_window: false,
             show_tip_window: false,
             tip_texture: None,
-            confirm_import_atn: false,
+            show_uxp_import: false,
             notices: Vec::new(),
         };
         app.refresh_com(None);
@@ -547,6 +545,60 @@ impl ExportApp {
         }
     }
 
+    fn refresh_uxp(&mut self) {
+        self.uxp_status = self.uxp_installer.status();
+        self.uxp_result = None;
+    }
+
+    fn draw_uxp_controls(&mut self, ui: &mut egui::Ui, allow_uninstall: bool) {
+        ui.label(RichText::new(format!("{PLUGIN_NAME} v{PLUGIN_VERSION}")).strong());
+        ui.small("支持 Photoshop 23.3 及以上版本。操作前请先关闭 Photoshop。");
+        let status = &self.uxp_status;
+        let (label, color, action) = if !status.installed {
+            ("未安装".to_string(), Color32::GRAY, "安装 UXP 面板")
+        } else if status.is_ready() {
+            (
+                format!("已安装 v{}，可从「增效工具」打开。", status.installed_version),
+                Color32::from_rgb(26, 128, 56),
+                "重新安装 UXP 面板",
+            )
+        } else {
+            (
+                format!("已安装 v{}，需要更新或修复。", status.installed_version),
+                Color32::from_rgb(184, 110, 16),
+                "更新 / 修复 UXP 面板",
+            )
+        };
+        ui.label(RichText::new(label).small().color(color));
+        ui.add_space(3.0);
+        ui.add_enabled_ui(!self.exporting, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if classic_button(ui, action, Vec2::new(152.0, 24.0), None, true).clicked() {
+                    self.uxp_result = Some(self.uxp_installer.install());
+                    self.uxp_status = self.uxp_installer.status();
+                }
+                if allow_uninstall {
+                    ui.add_enabled_ui(self.uxp_status.installed, |ui| {
+                        if classic_button(ui, "卸载", Vec2::new(54.0, 24.0), None, false).clicked() {
+                            self.uxp_result = Some(self.uxp_installer.uninstall());
+                            self.uxp_status = self.uxp_installer.status();
+                        }
+                    });
+                }
+                if classic_button(ui, "刷新", Vec2::new(50.0, 24.0), None, false).clicked() {
+                    self.refresh_uxp();
+                }
+            });
+        });
+        if let Some(result) = &self.uxp_result {
+            let (message, color) = match result {
+                Ok(msg) => (msg, Color32::from_rgb(26, 128, 56)),
+                Err(err) => (err, Color32::from_rgb(196, 52, 42)),
+            };
+            ui.add(egui::Label::new(RichText::new(message).small().color(color)).wrap());
+        }
+    }
+
     fn draw_options_modal(&mut self, ctx: &Context) {
         if !self.show_options_window {
             return;
@@ -615,72 +667,7 @@ impl ExportApp {
                 ui.separator();
                 ui.add_space(4.0);
 
-                ui.label(RichText::new("PS 内置动作面板（UXP，支持一次撤销）").strong());
-                ui.add_space(2.0);
-                let (uxp_label, uxp_col) = if !self.uxp_status.installed {
-                    ("未安装（仍可使用顶部「导入动作 .atn」）".to_string(), Color32::from_rgb(105, 105, 105))
-                } else if self.uxp_status.matches_builtin
-                    && (self.uxp_status.index_state == "registered" || self.uxp_status.index_state == "directory")
-                {
-                    (
-                        format!("已安装 v{}（已就绪，PS 菜单「增效工具」打开）", self.uxp_status.installed_version),
-                        Color32::from_rgb(26, 128, 56),
-                    )
-                } else {
-                    (
-                        format!(
-                            "已安装 v{}（可更新至 v{} 或修复登记）",
-                            self.uxp_status.installed_version, UXP_BUILTIN_VERSION
-                        ),
-                        Color32::from_rgb(184, 110, 16),
-                    )
-                };
-                ui.add(egui::Label::new(RichText::new(uxp_label).small().color(uxp_col)).wrap());
-                ui.add_space(3.0);
-                ui.horizontal_wrapped(|ui| {
-                    let install_text = if self.uxp_status.installed {
-                        "更新 / 重装 UXP 面板"
-                    } else {
-                        "一键安装 PS 面板 (UXP)"
-                    };
-                    if classic_button(ui, install_text, Vec2::new(152.0, 24.0), None, true).clicked() {
-                        match self.uxp_installer.install() {
-                            Ok(msg) => {
-                                self.uxp_status = self.uxp_installer.status();
-                                self.uxp_tip = msg;
-                                self.uxp_tip_ok = Some(true);
-                            }
-                            Err(err) => {
-                                self.uxp_tip = err;
-                                self.uxp_tip_ok = Some(false);
-                            }
-                        }
-                    }
-                    ui.add_enabled_ui(self.uxp_status.installed, |ui| {
-                        if classic_button(ui, "卸载", Vec2::new(54.0, 24.0), None, false).clicked() {
-                            match self.uxp_installer.uninstall() {
-                                Ok(msg) => {
-                                    self.uxp_status = self.uxp_installer.status();
-                                    self.uxp_tip = msg;
-                                    self.uxp_tip_ok = Some(true);
-                                }
-                                Err(err) => {
-                                    self.uxp_tip = err;
-                                    self.uxp_tip_ok = Some(false);
-                                }
-                            }
-                        }
-                    });
-                    if classic_button(ui, "刷新", Vec2::new(50.0, 24.0), None, false).clicked() {
-                        self.uxp_status = self.uxp_installer.status();
-                    }
-                });
-                let uxp_tip_col = match self.uxp_tip_ok {
-                    Some(true) => Color32::from_rgb(26, 128, 56),
-                    Some(false) => Color32::from_rgb(196, 52, 42),
-                    None => Color32::from_rgb(105, 105, 105),
-                };
-                ui.add(egui::Label::new(RichText::new(&self.uxp_tip).small().color(uxp_tip_col)).wrap());
+                self.draw_uxp_controls(ui, true);
 
                 ui.add_space(6.0);
                 ui.separator();
@@ -883,41 +870,16 @@ impl ExportApp {
             }
         }
 
-        if self.confirm_import_atn {
-            let mut clear = false;
-            egui::Window::new("导入PS动作")
+        if self.show_uxp_import {
+            let mut open = true;
+            egui::Window::new("导入 UXP")
+                .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
+                .default_width(320.0)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ctx, |ui| {
-                    ui.label("导入初始化MAIN动作到PS里（PS内打开动作面板）？");
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if classic_button(ui, "确定", Vec2::new(68.0, 24.0), None, true).clicked() {
-                            match load_embedded_atn(&self.com_manager) {
-                                Ok(()) => self.notices.push(NoticeDialog {
-                                    title: "导入PS动作".to_string(),
-                                    summary: "已导入初始化 MAIN 动作到 Photoshop。".to_string(),
-                                    details: String::new(),
-                                    is_error: false,
-                                }),
-                                Err(err) => self.notices.push(NoticeDialog {
-                                    title: "导入PS动作失败".to_string(),
-                                    summary: err,
-                                    details: String::new(),
-                                    is_error: true,
-                                }),
-                            }
-                            clear = true;
-                        }
-                        if classic_button(ui, "取消", Vec2::new(68.0, 24.0), None, false).clicked() {
-                            clear = true;
-                        }
-                    });
-                });
-            if clear {
-                self.confirm_import_atn = false;
-            }
+                .show(ctx, |ui| self.draw_uxp_controls(ui, false));
+            self.show_uxp_import = open;
         }
 
         if let Some(dialog) = self.notices.first().cloned() {
@@ -981,7 +943,7 @@ impl eframe::App for ExportApp {
             let full_w = ui.available_width();
             let permissive = self.settings.permissive;
 
-            // Row 1: ⚠️ 包含子文件夹 | 📝 导入动作 | 📘 说明 | ⚙️
+            // Row 1: ⚠️ 包含子文件夹 | 导入 UXP | 📘 说明 | ⚙️
             ui.add_enabled_ui(!self.exporting, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(!permissive, |ui| {
@@ -1000,7 +962,7 @@ impl eframe::App for ExportApp {
                             .clicked()
                         {
                             self.refresh_com(None);
-                            self.uxp_status = self.uxp_installer.status();
+                            self.refresh_uxp();
                             self.show_options_window = true;
                         }
                         if classic_button(ui, "说明", Vec2::new(56.0, 24.0), Some(IconKind::Book), false)
@@ -1008,11 +970,12 @@ impl eframe::App for ExportApp {
                         {
                             self.show_tip_window = true;
                         }
-                        if classic_button(ui, "导入动作", Vec2::new(82.0, 24.0), Some(IconKind::ActionDoc), false)
-                            .on_hover_text("写入初始化MAIN动作（PS内打开动作面板）")
+                        if classic_button(ui, "导入 UXP", Vec2::new(82.0, 24.0), Some(IconKind::UxpPanel), false)
+                            .on_hover_text("安装或更新「1500PX 导出助手」面板，需先关闭 Photoshop（23.3+）")
                             .clicked()
                         {
-                            self.confirm_import_atn = true;
+                            self.refresh_uxp();
+                            self.show_uxp_import = true;
                         }
                     });
                 });
@@ -1289,7 +1252,7 @@ impl eframe::App for ExportApp {
                     ui.add_enabled_ui(!self.exporting, |ui| {
                         if classic_button(ui, "切换PS", Vec2::new(54.0, 20.0), None, false).clicked() {
                             self.refresh_com(None);
-                            self.uxp_status = self.uxp_installer.status();
+                            self.refresh_uxp();
                             self.show_options_window = true;
                         }
                     });
@@ -1695,29 +1658,16 @@ fn paint_icon(painter: &Painter, rect: Rect, kind: IconKind, enabled: bool, on_p
                 Stroke::new(2.2_f32, c),
             );
         }
-        IconKind::ActionDoc => {
-            let page = Rect::from_min_max(
-                Pos2::new(rect.min.x + 1.5, rect.min.y + 0.8),
-                Pos2::new(rect.max.x - 2.0, rect.max.y - 0.8),
-            );
-            painter.rect(
-                page,
+        IconKind::UxpPanel => {
+            let panel = rect.shrink(1.0);
+            let blue = dim(Color32::from_rgb(65, 114, 175));
+            painter.rect(panel, Rounding::same(1.0), Color32::WHITE, Stroke::new(1.0_f32, blue));
+            painter.rect_filled(
+                Rect::from_min_size(panel.min, Vec2::new(panel.width(), 3.0)),
                 Rounding::same(1.0),
-                Color32::WHITE,
-                Stroke::new(1.0_f32, dim(Color32::from_rgb(80, 120, 170))),
+                blue,
             );
-            let line_col = dim(Color32::from_rgb(120, 150, 190));
-            for dy in [3.5, 6.0, 8.5] {
-                painter.line_segment(
-                    [Pos2::new(page.min.x + 2.0, page.min.y + dy), Pos2::new(page.max.x - 2.0, page.min.y + dy)],
-                    Stroke::new(1.0_f32, line_col),
-                );
-            }
-            // Orange pencil tip accent
-            painter.line_segment(
-                [Pos2::new(rect.center().x + 1.0, rect.max.y - 2.0), Pos2::new(rect.max.x - 0.5, rect.min.y + 4.0)],
-                Stroke::new(2.0_f32, dim(Color32::from_rgb(230, 130, 28))),
-            );
+            painter.vline(panel.left() + 4.0, panel.y_range(), Stroke::new(1.0_f32, blue));
         }
         IconKind::Book => {
             let cover = Rect::from_min_max(

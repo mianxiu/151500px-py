@@ -39,6 +39,14 @@ pub struct UxpStatus {
     pub index_state: String,
 }
 
+impl UxpStatus {
+    pub fn is_ready(&self) -> bool {
+        self.installed
+            && self.matches_builtin
+            && matches!(self.index_state.as_str(), "registered" | "directory")
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct UxpInstaller {
     pub plugin_dir: PathBuf,
@@ -137,7 +145,9 @@ impl UxpInstaller {
         self.uninstall_unchecked()
     }
 
-    pub fn install_unchecked(&self) -> Result<String, String> {
+    fn install_unchecked(&self) -> Result<String, String> {
+        // Validate the index before overwriting an existing panel.
+        let index = self.read_index()?;
         fs::create_dir_all(&self.plugin_dir)
             .map_err(|e| format!("无法创建 UXP 插件目录 {}：{e}", self.plugin_dir.display()))?;
         for (name, content) in PLUGIN_FILES {
@@ -145,14 +155,17 @@ impl UxpInstaller {
             atomic_write_bytes(&dest, content.as_bytes())
                 .map_err(|e| format!("写入 UXP 文件 {name} 失败：{e}"))?;
         }
-        self.update_index(true)?;
+        self.update_index(index, true)?;
+        if !self.status().is_ready() {
+            return Err("UXP 面板文件或登记信息校验失败，请刷新后重试。".to_string());
+        }
         Ok(format!(
             "已安装「{PLUGIN_NAME} v{PLUGIN_VERSION}」。重新打开 Photoshop 后，在菜单栏「增效工具」中即可打开面板。"
         ))
     }
 
-    pub fn uninstall_unchecked(&self) -> Result<String, String> {
-        self.update_index(false)?;
+    fn uninstall_unchecked(&self) -> Result<String, String> {
+        self.update_index(self.read_index()?, false)?;
         if self.plugin_dir.exists() {
             fs::remove_dir_all(&self.plugin_dir)
                 .map_err(|e| format!("删除 UXP 插件目录失败：{e}"))?;
@@ -183,8 +196,8 @@ impl UxpInstaller {
         Ok(Some((raw, data)))
     }
 
-    fn update_index(&self, enable: bool) -> Result<(), String> {
-        let Some((original_raw, mut data)) = self.read_index()? else {
+    fn update_index(&self, index: Option<(Vec<u8>, Value)>, enable: bool) -> Result<(), String> {
+        let Some((original_raw, mut data)) = index else {
             // Absent PS.json stays absent so Photoshop scans External automatically.
             return Ok(());
         };
@@ -249,6 +262,44 @@ mod tests {
     use tempfile::TempDir;
 
     #[test]
+    fn embedded_panel_matches_registration() {
+        let manifest: Value = serde_json::from_str(MANIFEST_JSON).unwrap();
+        assert_eq!(manifest["id"], PLUGIN_ID);
+        assert_eq!(manifest["version"], PLUGIN_VERSION);
+        assert_eq!(manifest["name"], PLUGIN_NAME);
+        assert_eq!(manifest["host"]["minVersion"], HOST_MIN_VERSION);
+        assert_eq!(manifest["entrypoints"][0]["type"], "panel");
+    }
+
+    #[test]
+    fn import_repairs_missing_files_without_creating_an_index() {
+        let dir = TempDir::new().unwrap();
+        let installer = UxpInstaller::from_roaming(dir.path().to_path_buf());
+        installer.install_unchecked().unwrap();
+        assert!(installer.status().is_ready());
+        fs::remove_file(installer.plugin_dir.join("main.js")).unwrap();
+        assert!(!installer.status().is_ready());
+        installer.install_unchecked().unwrap();
+        assert!(installer.status().is_ready());
+        assert!(!installer.index_path.exists());
+    }
+
+    #[test]
+    fn invalid_index_preserves_previous_panel() {
+        let dir = TempDir::new().unwrap();
+        let installer = UxpInstaller::from_roaming(dir.path().to_path_buf());
+        fs::create_dir_all(installer.index_path.parent().unwrap()).unwrap();
+        fs::write(&installer.index_path, "{}").unwrap();
+        fs::create_dir_all(&installer.plugin_dir).unwrap();
+        let script = installer.plugin_dir.join("main.js");
+        fs::write(&script, "previous").unwrap();
+        assert!(installer.install_unchecked().is_err());
+        assert_eq!(fs::read_to_string(script).unwrap(), "previous");
+        assert_eq!(fs::read_to_string(&installer.index_path).unwrap(), "{}");
+        assert!(!installer.plugin_dir.join("manifest.json").exists());
+    }
+
+    #[test]
     fn install_merges_ps_json_without_touching_sibling_plugins_and_uninstalls_cleanly() {
         let dir = TempDir::new().unwrap();
         let installer = UxpInstaller::from_roaming(dir.path().to_path_buf());
@@ -274,11 +325,17 @@ mod tests {
         assert_eq!(st.installed_version, PLUGIN_VERSION);
         assert_eq!(st.index_state, "registered");
 
-        // Verify sibling plugin entry is 100% preserved.
+        // Re-import must update our registration in place, preserving the sibling.
+        let mut old: Value = serde_json::from_slice(&fs::read(&installer.index_path).unwrap()).unwrap();
+        old["plugins"][1]["versionString"] = json!("0.0.1");
+        fs::write(&installer.index_path, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(!installer.status().is_ready());
+        installer.install_unchecked().unwrap();
+        assert!(installer.status().is_ready());
         let after: Value = serde_json::from_str(&fs::read_to_string(&installer.index_path).unwrap()).unwrap();
         let list = after["plugins"].as_array().unwrap();
         assert_eq!(list.len(), 2);
-        assert_eq!(list[0]["pluginId"], "com.15100px.menu.offline-probe");
+        assert_eq!(list[0], sibling["plugins"][0]);
         assert_eq!(list[1]["pluginId"], PLUGIN_ID);
 
         installer.uninstall_unchecked().unwrap();
@@ -286,6 +343,6 @@ mod tests {
         let after_rm: Value = serde_json::from_str(&fs::read_to_string(&installer.index_path).unwrap()).unwrap();
         let list_rm = after_rm["plugins"].as_array().unwrap();
         assert_eq!(list_rm.len(), 1);
-        assert_eq!(list_rm[0]["pluginId"], "com.15100px.menu.offline-probe");
+        assert_eq!(list_rm[0], sibling["plugins"][0]);
     }
 }

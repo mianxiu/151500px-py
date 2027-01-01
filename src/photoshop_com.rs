@@ -1548,44 +1548,6 @@ mod win_impl {
             }
             Ok(text)
         }
-
-        pub fn load_file(&self, file_path: &Path) -> Result<(), String> {
-            let id = self.dispid("Load")?;
-            let mut arg = VARIANT::from(BSTR::from(file_path.to_string_lossy().as_ref()));
-            let mut params = DISPPARAMS {
-                rgvarg: &mut arg,
-                rgdispidNamedArgs: std::ptr::null_mut(),
-                cArgs: 1,
-                cNamedArgs: 0,
-            };
-            let mut result = VARIANT::default();
-            let mut excep = EXCEPINFO::default();
-            let mut arg_err = 0u32;
-            let invoke_res = unsafe {
-                self.dispatch.Invoke(
-                    id,
-                    &GUID::zeroed(),
-                    0x0400,
-                    DISPATCH_METHOD,
-                    &mut params,
-                    Some(&mut result),
-                    Some(&mut excep),
-                    Some(&mut arg_err),
-                )
-            };
-            unsafe {
-                let _ = VariantClear(&mut arg);
-                let _ = VariantClear(&mut result);
-            }
-            if let Err(err) = invoke_res {
-                let desc = excep.bstrDescription.to_string();
-                if !desc.trim().is_empty() {
-                    return Err(format!("加载文件到 Photoshop 失败：{}", desc.trim()));
-                }
-                return Err(format!("加载文件到 Photoshop 失败：{err}"));
-            }
-            Ok(())
-        }
     }
 
     fn variant_to_string(v: &VARIANT) -> String {

@@ -1,7 +1,7 @@
 //! Opt-in long-running integration check. Use only with a verified PS session.
 use super::*;
 use crate::files::{collect_dropped, collect_folder};
-use std::{env, process::Command};
+use std::{env, io::Write, process::Command};
 
 const STATE: &str = r#"(function(){
     var s=[app.documents.length,app.documents.length?app.activeDocument.id:0];

@@ -12,12 +12,10 @@ use crate::photoshop_com::{
 use crate::settings::ExportSettings;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const EXPORT_JSX: &str = include_str!("jsx/export.jsx");
-const EMBEDDED_ATN: &[u8] = include_bytes!("../Assets/导出脚本初始化.atn");
 
 #[derive(Debug, Clone, Serialize)]
 struct ExportPayload {
@@ -554,18 +552,6 @@ fn run_batch(
         zip_path,
         open_dir,
     })
-}
-
-pub fn load_embedded_atn(manager: &PhotoshopComDefault) -> Result<(), String> {
-    let target = preflight_photoshop(manager)?;
-    let app = ComApp::connect_or_launch(&target)?;
-    let dir = tempfile::tempdir().map_err(|e| format!("无法创建临时目录：{e}"))?;
-    let atn_path = dir.path().join("20230221.atn");
-    let mut f = fs::File::create(&atn_path).map_err(|e| format!("无法写入动作文件：{e}"))?;
-    f.write_all(EMBEDDED_ATN)
-        .map_err(|e| format!("写入动作文件失败：{e}"))?;
-    f.flush().ok();
-    app.load_file(&atn_path)
 }
 
 /// Opt-in live Photoshop smoke test (`--smoke-test`) verifying real JPG/TIFF
