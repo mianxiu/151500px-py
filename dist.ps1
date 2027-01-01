@@ -20,6 +20,24 @@ try {
         throw '发布文件与构建结果不一致，校验失败。'
     }
     [IO.File]::WriteAllText("$destination.sha256", "$hash  $name`n")
+    # Stable ASCII names match the existing GitHub Releases download URLs.
+    $github = Join-Path $dist 'github'
+    [void][IO.Directory]::CreateDirectory($github)
+    $asset = Join-Path $github '1500px-export.exe'
+    [IO.File]::Copy($destination, $asset, $true)
+    $info = Get-Item -LiteralPath $asset
+    if ($info.VersionInfo.ProductName -ne '151500PX-Export' -or
+        $info.VersionInfo.FileVersion -notmatch '^\d+\.\d+\.\d+$' -or
+        (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash -ne $hash) {
+        throw 'GitHub 发布文件的产品、版本或摘要校验失败。'
+    }
+    [IO.File]::WriteAllText("$asset.sha256", "$hash  1500px-export.exe`n")
+    $manifest = [ordered]@{
+        version = $info.VersionInfo.FileVersion
+        size = $info.Length
+        sha256 = $hash
+    } | ConvertTo-Json
+    [IO.File]::WriteAllText((Join-Path $github '1500px-export-update.json'), $manifest)
     Write-Output $destination
 }
 finally {

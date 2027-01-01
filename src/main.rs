@@ -7,6 +7,7 @@ mod photoshop_com;
 mod resize;
 mod settings;
 mod ui;
+mod update;
 mod uxp_install;
 
 use eframe::egui;
@@ -37,6 +38,22 @@ fn load_window_icon() -> Option<egui::IconData> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+
+    if args.get(1).map(String::as_str) == Some("--check-update") {
+        #[cfg(windows)]
+        attach_parent_console_if_needed();
+        match update::check() {
+            Ok(release) => println!(
+                "current={} latest={} available={}",
+                update::CURRENT, release.version, release.newer()
+            ),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     if args.get(1).map(String::as_str) == Some("--ps-launch-worker") {
         if args.len() != 3 || photoshop_com::launch_worker(&args[2]).is_err() {
@@ -116,10 +133,20 @@ fn main() {
         }
     }
 
-    let _instance_guard = SingleInstanceGuard::acquire("Local\\151500px-export-single-instance");
-    if _instance_guard.already_running {
-        return;
-    }
+    // A replacement may start while the old window is finishing its normal shutdown.
+    let updating = args.get(1).map(String::as_str) == Some("--after-update");
+    let start = std::time::Instant::now();
+    let _instance_guard = loop {
+        let guard = SingleInstanceGuard::acquire("Local\\151500px-export-single-instance");
+        if !guard.already_running {
+            break guard;
+        }
+        if !updating || start.elapsed().as_secs() >= 15 {
+            return;
+        }
+        drop(guard);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([390.0, 520.0])

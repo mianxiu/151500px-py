@@ -3,6 +3,8 @@
 //! from the 2023 Qt edition), per-user Photoshop COM switching, and
 //! non-blocking background export.
 
+mod updates;
+
 use crate::exporter::{run_batch_export, BatchEvent};
 use crate::exporter::log::{self, BatchLog, LogHandle};
 use crate::files::{
@@ -58,6 +60,7 @@ struct NoticeDialog {
 }
 
 pub struct ExportApp {
+    updates: updates::Updates,
     store: SettingsStore,
     settings: ExportSettings,
     size_text: String,
@@ -112,6 +115,7 @@ impl ExportApp {
         let uxp_status = uxp_installer.status();
 
         let mut app = Self {
+            updates: updates::Updates::new(),
             store,
             settings,
             size_text,
@@ -209,7 +213,7 @@ impl ExportApp {
         Ok((size, padding))
     }
 
-    fn persist_now(&mut self) {
+    fn persist_now(&mut self) -> Result<(), String> {
         self.dirty_since = None;
         if let Ok((size, padding)) = self.parse_size_inputs() {
             self.settings.size = size;
@@ -219,10 +223,10 @@ impl ExportApp {
             self.settings.restart_every_n = n.clamp(0, 500);
         }
         if !self.settings.jpg && !self.settings.tiff {
-            return;
+            return Err("请先选择至少一种导出格式，再保存设置。".into());
         }
         self.store.current = self.settings.clone().normalize();
-        let _ = self.store.save();
+        self.store.save()
     }
 
     fn run_connection_test(&mut self, show_modal: bool) {
@@ -292,7 +296,7 @@ impl ExportApp {
             .iter()
             .map(|it| it.source_export_dir.clone())
             .collect();
-        self.persist_now();
+        let _ = self.persist_now();
         for item in &mut self.items {
             item.status_prefix.clear();
             item.tooltip.clear();
@@ -829,6 +833,20 @@ impl ExportApp {
 
     fn draw_modals(&mut self, ctx: &Context) {
         self.draw_options_modal(ctx);
+        let auto = self.store.auto_check_updates;
+        let install = self.updates.show(ctx, &mut self.store.auto_check_updates, self.exporting, self.items.len());
+        if self.store.auto_check_updates != auto {
+            if let Err(error) = self.store.save() {
+                self.store.auto_check_updates = auto;
+                self.updates.error = Some(error);
+            }
+        }
+        if install && !self.exporting {
+            match self.persist_now().and_then(|_| self.updates.install()) {
+                Ok(()) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Err(error) => self.updates.error = Some(error),
+            }
+        }
 
         if self.show_tip_window {
             if self.tip_texture.is_none() {
@@ -920,6 +938,11 @@ impl ExportApp {
 
 impl eframe::App for ExportApp {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        if self.updates.restarting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        self.updates.tick(ctx, self.store.auto_check_updates);
         self.poll_export_events();
         if let Some(log) = &self.export_log {
             log.note_wait();
@@ -929,7 +952,7 @@ impl eframe::App for ExportApp {
 
         if let Some(since) = self.dirty_since {
             if since.elapsed() >= Duration::from_millis(400) {
-                self.persist_now();
+                let _ = self.persist_now();
             } else {
                 ctx.request_repaint_after(Duration::from_millis(120));
             }
@@ -1244,7 +1267,7 @@ impl eframe::App for ExportApp {
             ui.horizontal(|ui| {
                 let (ps_text, ps_color) = self.footer_ps_status();
                 ui.add_sized(
-                    [(ui.available_width() - 115.0).max(20.0), 20.0],
+                    [(ui.available_width() - 171.0).max(20.0), 20.0],
                     egui::Label::new(RichText::new(ps_text).small().color(ps_color))
                         .truncate(),
                 );
@@ -1262,6 +1285,14 @@ impl eframe::App for ExportApp {
                     {
                         self.open_export_logs();
                     }
+                    let available = self.updates.available();
+                    let label = if available { "有新版" } else { "更新" };
+                    if classic_button(ui, label, Vec2::new(48.0, 20.0), None, available)
+                        .on_hover_text("从 GitHub 检查并下载正式版")
+                        .clicked()
+                    {
+                        self.updates.open = true;
+                    }
                 });
             });
         });
@@ -1273,7 +1304,9 @@ impl eframe::App for ExportApp {
         if let Some(handle) = &self.export_log {
             handle.interrupt("导出程序在批次结束前退出，尚未收到结果的文件状态未知。");
         }
-        self.persist_now();
+        if !self.updates.restarting {
+            let _ = self.persist_now();
+        }
     }
 }
 

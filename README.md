@@ -4,6 +4,16 @@
 
 > 旧版 Python + PySide6 源码与辅助程序已归档至 `legacy/` 目录。
 
+## 从 GitHub 更新
+
+第一次使用请下载 [最新正式版 1500px-export.exe](https://github.com/mianxiu/151500px-py/releases/latest/download/1500px-export.exe)。v0.5.9 及更早版本需要手动换到 v0.5.10 或更高版本，已有设置会保留。
+
+1. 点击窗口底部的「更新」或「有新版」，选择「检查更新」。默认启动后自动检查，随后每 30 分钟检查一次，网络失败 5 分钟后重试。可在这个窗口关闭自动检查。
+2. 点击「下载并校验」。程序从本仓库的 GitHub 正式版下载，核对文件大小、SHA-256 摘要和校验文件。关闭更新窗口不会中断下载，退出整个工具后需重新下载。
+3. 等导出结束，再点「安装并重启」。程序会复核产品名称、版本和摘要，保留同目录的 `.exe.v旧版本号.bak` 备份，并从原路径重新启动。重启会清空本次文件列表，保留设置，不重启 Photoshop。新版进程无法启动时会尝试恢复原文件。
+
+如果目录不可写，请手动下载到可写目录。内嵌 UXP 面板随 EXE 一起更新，已安装到 Photoshop 的面板仍需关闭 PS 后从「导入 UXP」更新。
+
 ## 启动 Photoshop
 
 PS 已运行时，导出工具会核对进程、安装路径和版本，再连接现有会话。PS 未运行时，采用与 151500px-menu 相同的桌面启动方式。由 Windows 桌面的 Explorer 调起导出程序内置的助手，助手核对 COM 注册路径后启动选定的 Photoshop。无需安装或运行菜单程序。
@@ -44,6 +54,8 @@ PS 已运行时，导出工具会核对进程、安装路径和版本，再连�
 
 发布时在项目根目录运行 `.\dist.ps1`。脚本编译并校验发布版，生成 `dist\1500px-export 产品图导出插件.exe` 和同名的 `.exe.sha256` 校验文件。
 
+GitHub 正式版使用与 Cargo 版本对应的 `v主版本.次版本.补丁号` 标签。先在草稿中上传 `dist\github\` 下的 `1500px-export.exe`、`1500px-export.exe.sha256` 和 `1500px-export-update.json`，再发布。最后一个文件供 GitHub API 无法访问时检查版本使用。
+
 ```powershell
 # 运行单元测试（不连接 Photoshop）
 cargo test
@@ -54,6 +66,10 @@ node --test tests/export-lifecycle.cjs
 # 打包发布版
 .\dist.ps1
 $exe = '.\dist\1500px-export 产品图导出插件.exe'
+
+# 只读查询正式版。可选的在线测试还会下载并校验 EXE，不运行下载文件
+& $exe --check-update
+cargo test --locked github_download -- --ignored --nocapture
 
 # 命令行只读检查 Photoshop COM 默认版本与连通性
 & $exe --com-status

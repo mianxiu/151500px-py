@@ -261,6 +261,7 @@ pub fn atomic_write_json<T: Serialize>(path: &Path, payload: &T) -> Result<(), S
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
     pub path: PathBuf,
+    pub auto_check_updates: bool,
     pub current: ExportSettings,
     pub presets: BTreeMap<String, ExportSettings>,
     pub selected: String,
@@ -270,6 +271,7 @@ pub struct SettingsStore {
 #[derive(Serialize)]
 struct SettingsFile<'a> {
     version: i32,
+    auto_check_updates: bool,
     current: ExportSettings,
     presets: &'a BTreeMap<String, ExportSettings>,
     selected: &'a str,
@@ -281,6 +283,7 @@ impl SettingsStore {
         let path = path.unwrap_or_else(|| default_data_dir().join("settings.json"));
         let mut store = Self {
             path: path.clone(),
+            auto_check_updates: true,
             current: ExportSettings::default(),
             presets: BTreeMap::new(),
             selected: String::new(),
@@ -313,6 +316,9 @@ impl SettingsStore {
             return store;
         }
 
+        if let Some(enabled) = root.get("auto_check_updates").and_then(Value::as_bool) {
+            store.auto_check_updates = enabled;
+        }
         if let Some(current_obj) = root.get("current").and_then(Value::as_object) {
             store.current = ExportSettings::from_json_map(current_obj);
         }
@@ -339,6 +345,7 @@ impl SettingsStore {
     pub fn save(&self) -> Result<(), String> {
         let data = SettingsFile {
             version: 1,
+            auto_check_updates: self.auto_check_updates,
             current: self.current.clone().normalize(),
             presets: &self.presets,
             selected: &self.selected,
@@ -481,10 +488,13 @@ mod tests {
         assert!(store.current.compress);
         assert_eq!(store.current.resize_mode, "legacy");
         let mut edited = store;
+        assert!(edited.auto_check_updates);
+        edited.auto_check_updates = false;
         edited.current.compress = false;
         edited.save().unwrap();
         let reloaded = SettingsStore::load(Some(path));
         assert!(!reloaded.current.compress);
+        assert!(!reloaded.auto_check_updates);
     }
 
     #[test]
